@@ -21,6 +21,10 @@ import com.javarice.gwds.ui.table.TableStyler;
 import com.javarice.gwds.ui.theme.Theme;
 import com.javarice.gwds.util.Format;
 import java.awt.BorderLayout;
+import com.javarice.gwds.ui.theme.ThemeTypography;
+import java.awt.Graphics2D;
+import java.awt.Graphics;
+import java.awt.FontMetrics;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -37,7 +41,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -143,6 +146,9 @@ public class OrderForm extends FormPanel {
         productPick.setName("Product");
         productPick.setMaximumRowCount(8);
         productPick.setRenderer(new ProductRenderer());
+        // two-line entries: rows take their own height, and the list is wider than the box
+        productPick.putClientProperty(com.javarice.gwds.ui.theme.FlatComboBoxUI.VARIABLE_ROW_HEIGHT, Boolean.TRUE);
+        productPick.putClientProperty(com.javarice.gwds.ui.theme.FlatComboBoxUI.POPUP_MIN_WIDTH, 600);
         productPick.setSelectedIndex(-1);
         qty = Fields.text("1");
         qty.setName("Quantity");
@@ -429,19 +435,22 @@ public class OrderForm extends FormPanel {
     }
 
     /** List entries: name and supplier; then the unit, this customer's price, the wholesale start and the stock. */
-    private final class ProductRenderer implements ListCellRenderer<Product> {
-        private final JPanel cell = new JPanel();
-        private final JLabel name = new JLabel();
-        private final JLabel facts = new JLabel();
+    /**
+     * List entries in two drawn lines: the name (bold) and supplier, then the unit, this customer's
+     * price, where wholesale starts and the stock. Drawn directly rather than laid out with labels:
+     * one renderer paints every row, and a reused layout would cut each row to the last row's widths.
+     */
+    private final class ProductRenderer extends JComponent implements ListCellRenderer<Product> {
+        private final Font nameFont = Theme.font(Font.BOLD, 13);
+        private final Font factsFont = Theme.font(Font.PLAIN, 12);
         private final JLabel single = new JLabel();
+        private String name = "";
+        private String supplier = "";
+        private String facts = "";
+        private Color factsColor = Theme.MUTED;
 
         ProductRenderer() {
-            cell.setLayout(new BoxLayout(cell, BoxLayout.Y_AXIS));
-            cell.setBorder(new EmptyBorder(5, 10, 5, 10));
-            name.setFont(Theme.font(Font.BOLD, 13));
-            facts.setFont(Theme.font(Font.PLAIN, 12));
-            cell.add(name);
-            cell.add(facts);
+            setOpaque(true);
             single.setFont(Theme.font(Font.PLAIN, 13));
             single.setBorder(new EmptyBorder(0, 4, 0, 4));
         }
@@ -461,16 +470,41 @@ public class OrderForm extends FormPanel {
             }
             boolean member = memberSelected();
             int available = p.getStockQuantity() + originallyCommitted.getOrDefault(p, 0);
-            name.setText(p.getName() + "   " + p.getSupplier().getCompanyName());
-            facts.setText(p.getUnit() + "  ·  " + Format.peso(p.calculateUnitPrice(1, member))
+            name = p.getName();
+            supplier = p.getSupplier().getCompanyName();
+            facts = p.getUnit() + "  ·  " + Format.peso(p.calculateUnitPrice(1, member))
                     + "  ·  wholesale " + Format.peso(p.calculateUnitPrice(p.getWholesaleMinQty(), member))
                     + " from " + p.getWholesaleMinQty() + "  ·  "
-                    + (available == 0 ? "OUT OF STOCK" : available + " in stock"));
-            cell.setBackground(selected ? Theme.BRAND_TINT : list.getBackground());
-            cell.setOpaque(true);
-            name.setForeground(Theme.TEXT);
-            facts.setForeground(available == 0 ? Theme.DANGER : p.isLowStock() ? Theme.WARNING : Theme.MUTED);
-            return cell;
+                    + (available == 0 ? "OUT OF STOCK" : available + " in stock");
+            factsColor = available == 0 ? Theme.DANGER : p.isLowStock() ? Theme.WARNING : Theme.MUTED;
+            setBackground(selected ? Theme.BRAND_TINT : list.getBackground());
+            return this;
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            FontMetrics nm = getFontMetrics(nameFont);
+            FontMetrics fm = getFontMetrics(factsFont);
+            int first = nm.stringWidth(name) + 10 + fm.stringWidth(supplier);
+            return new Dimension(20 + Math.max(first, fm.stringWidth(facts)), 44);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            ThemeTypography.smooth(g2);
+            g2.setColor(getBackground());
+            g2.fillRect(0, 0, getWidth(), getHeight());
+            g2.setFont(nameFont);
+            g2.setColor(Theme.TEXT);
+            g2.drawString(name, 10, 19);
+            int after = 10 + g2.getFontMetrics().stringWidth(name) + 10;
+            g2.setFont(factsFont);
+            g2.setColor(Theme.MUTED);
+            g2.drawString(supplier, after, 19);
+            g2.setColor(factsColor);
+            g2.drawString(facts, 10, 36);
+            g2.dispose();
         }
     }
 

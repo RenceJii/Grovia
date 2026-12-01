@@ -25,6 +25,11 @@ import javax.swing.plaf.basic.ComboPopup;
  */
 public class FlatComboBoxUI extends BasicComboBoxUI {
 
+    /** Client property: TRUE lets each list row take its renderer's height (multi-line entries). */
+    public static final String VARIABLE_ROW_HEIGHT = "grovia.variableRowHeight";
+    /** Client property: an Integer minimum width for the drop-down list, when entries are wider than the box. */
+    public static final String POPUP_MIN_WIDTH = "grovia.popupMinWidth";
+
     public static ComponentUI createUI(JComponent c) {
         return new FlatComboBoxUI();
     }
@@ -81,7 +86,20 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
 
     @Override
     protected ComboPopup createPopup() {
-        BasicComboPopup popup = new BasicComboPopup(comboBox);
+        BasicComboPopup popup = new BasicComboPopup(comboBox) {
+            @Override
+            public void show() {
+                // read at every opening, so the properties may be set after the combo box is built
+                list.setFixedCellHeight(Boolean.TRUE.equals(comboBox.getClientProperty(VARIABLE_ROW_HEIGHT)) ? -1 : 30);
+                super.show();
+            }
+
+            @Override
+            protected Rectangle computePopupBounds(int px, int py, int pw, int ph) {
+                Object min = comboBox.getClientProperty(POPUP_MIN_WIDTH);
+                return super.computePopupBounds(px, py, min instanceof Integer ? Math.max(pw, (Integer) min) : pw, ph);
+            }
+        };
         popup.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
         popup.getList().setSelectionBackground(Theme.PRIMARY_LIGHT);
         popup.getList().setSelectionForeground(Theme.TEXT);
