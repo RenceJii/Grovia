@@ -29,6 +29,7 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
     public static final String VARIABLE_ROW_HEIGHT = "grovia.variableRowHeight";
     /** Client property: an Integer minimum width for the drop-down list, when entries are wider than the box. */
     public static final String POPUP_MIN_WIDTH = "grovia.popupMinWidth";
+    private static final int ROW_HEIGHT = 30;
 
     public static ComponentUI createUI(JComponent c) {
         return new FlatComboBoxUI();
@@ -90,7 +91,7 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
             @Override
             public void show() {
                 // read at every opening, so the properties may be set after the combo box is built
-                list.setFixedCellHeight(Boolean.TRUE.equals(comboBox.getClientProperty(VARIABLE_ROW_HEIGHT)) ? -1 : 30);
+                list.setFixedCellHeight(Boolean.TRUE.equals(comboBox.getClientProperty(VARIABLE_ROW_HEIGHT)) ? -1 : ROW_HEIGHT);
                 super.show();
             }
 
@@ -103,7 +104,6 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
         popup.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
         popup.getList().setSelectionBackground(Theme.PRIMARY_LIGHT);
         popup.getList().setSelectionForeground(Theme.TEXT);
-        popup.getList().setFixedCellHeight(30);
         return popup;
     }
 

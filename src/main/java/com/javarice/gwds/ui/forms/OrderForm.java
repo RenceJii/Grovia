@@ -18,17 +18,18 @@ import com.javarice.gwds.ui.components.ModernTextField;
 import com.javarice.gwds.ui.table.Column;
 import com.javarice.gwds.ui.table.RecordTableModel;
 import com.javarice.gwds.ui.table.TableStyler;
+import com.javarice.gwds.ui.theme.FlatComboBoxUI;
 import com.javarice.gwds.ui.theme.Theme;
+import com.javarice.gwds.ui.theme.ThemeTypography;
 import com.javarice.gwds.util.Format;
 import java.awt.BorderLayout;
-import com.javarice.gwds.ui.theme.ThemeTypography;
-import java.awt.Graphics2D;
-import java.awt.Graphics;
-import java.awt.FontMetrics;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
@@ -147,8 +148,8 @@ public class OrderForm extends FormPanel {
         productPick.setMaximumRowCount(8);
         productPick.setRenderer(new ProductRenderer());
         // two-line entries: rows take their own height, and the list is wider than the box
-        productPick.putClientProperty(com.javarice.gwds.ui.theme.FlatComboBoxUI.VARIABLE_ROW_HEIGHT, Boolean.TRUE);
-        productPick.putClientProperty(com.javarice.gwds.ui.theme.FlatComboBoxUI.POPUP_MIN_WIDTH, 600);
+        productPick.putClientProperty(FlatComboBoxUI.VARIABLE_ROW_HEIGHT, Boolean.TRUE);
+        productPick.putClientProperty(FlatComboBoxUI.POPUP_MIN_WIDTH, 600);
         productPick.setSelectedIndex(-1);
         qty = Fields.text("1");
         qty.setName("Quantity");
@@ -434,13 +435,13 @@ public class OrderForm extends FormPanel {
         }
     }
 
-    /** List entries: name and supplier; then the unit, this customer's price, the wholesale start and the stock. */
     /**
      * List entries in two drawn lines: the name (bold) and supplier, then the unit, this customer's
-     * price, where wholesale starts and the stock. Drawn directly rather than laid out with labels:
-     * one renderer paints every row, and a reused layout would cut each row to the last row's widths.
+     * price, where wholesale starts and the stock. Painted directly (one renderer paints every row,
+     * and a reused label layout would cut each row to the last row's widths); it stays a JLabel whose
+     * text is the whole entry, so screen readers read each row. Too-long lines end in an ellipsis.
      */
-    private final class ProductRenderer extends JComponent implements ListCellRenderer<Product> {
+    private final class ProductRenderer extends JLabel implements ListCellRenderer<Product> {
         private final Font nameFont = Theme.font(Font.BOLD, 13);
         private final Font factsFont = Theme.font(Font.PLAIN, 12);
         private final JLabel single = new JLabel();
@@ -478,15 +479,14 @@ public class OrderForm extends FormPanel {
                     + (available == 0 ? "OUT OF STOCK" : available + " in stock");
             factsColor = available == 0 ? Theme.DANGER : p.isLowStock() ? Theme.WARNING : Theme.MUTED;
             setBackground(selected ? Theme.BRAND_TINT : list.getBackground());
+            setText(name + ", " + supplier + ", " + facts); // what assistive technology reads
             return this;
         }
 
         @Override
         public Dimension getPreferredSize() {
-            FontMetrics nm = getFontMetrics(nameFont);
-            FontMetrics fm = getFontMetrics(factsFont);
-            int first = nm.stringWidth(name) + 10 + fm.stringWidth(supplier);
-            return new Dimension(20 + Math.max(first, fm.stringWidth(facts)), 44);
+            // no width of its own: rows follow the list's width, so a long line ends in "…" instead of past the edge
+            return new Dimension(1, 44);
         }
 
         @Override
@@ -495,16 +495,30 @@ public class OrderForm extends FormPanel {
             ThemeTypography.smooth(g2);
             g2.setColor(getBackground());
             g2.fillRect(0, 0, getWidth(), getHeight());
+            int room = getWidth() - 20;
             g2.setFont(nameFont);
             g2.setColor(Theme.TEXT);
-            g2.drawString(name, 10, 19);
-            int after = 10 + g2.getFontMetrics().stringWidth(name) + 10;
+            String shownName = fit(name, g2.getFontMetrics(), room);
+            g2.drawString(shownName, 10, 19);
+            int after = 10 + g2.getFontMetrics().stringWidth(shownName) + 10;
             g2.setFont(factsFont);
             g2.setColor(Theme.MUTED);
-            g2.drawString(supplier, after, 19);
+            g2.drawString(fit(supplier, g2.getFontMetrics(), room - (after - 10)), after, 19);
             g2.setColor(factsColor);
-            g2.drawString(facts, 10, 36);
+            g2.drawString(fit(facts, g2.getFontMetrics(), room), 10, 36);
             g2.dispose();
+        }
+
+        /** The text, cut to fit {@code width} with an ellipsis, so a cut line shows that it was cut. */
+        private String fit(String s, FontMetrics fm, int width) {
+            if (fm.stringWidth(s) <= width) {
+                return s;
+            }
+            int n = s.length();
+            while (n > 0 && fm.stringWidth(s.substring(0, n) + "…") > width) {
+                n--;
+            }
+            return n == 0 ? "" : s.substring(0, n) + "…";
         }
     }
 
