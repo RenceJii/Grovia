@@ -1,0 +1,18 @@
+# Build output (Maven / NetBeans)
+target/
+*.class
+
+# Local database settings: may hold a MySQL password
+/database.properties
+
+# IDE files
+nbproject/private/
+.idea/
+*.iml
+.vscode/
+
+# Logs and OS files
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store

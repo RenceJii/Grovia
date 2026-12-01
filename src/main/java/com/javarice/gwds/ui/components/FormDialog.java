@@ -1,0 +1,180 @@
+package com.javarice.gwds.ui.components;
+
+import com.javarice.gwds.service.ValidationException;
+import com.javarice.gwds.ui.theme.Theme;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.KeyEvent;
+import javax.swing.BorderFactory;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.KeyStroke;
+import javax.swing.border.EmptyBorder;
+
+/**
+ * Modal dialog hosting a create / edit form. The save action runs the service call;
+ * if it throws a ValidationException the message is shown inline and the dialog stays open.
+ */
+public class FormDialog extends JDialog {
+
+    /** Work performed when the user presses the save button. */
+    public interface SaveAction {
+        void save() throws ValidationException;
+    }
+
+    private final JPanel errorBanner;
+    private final JLabel errorLabel;
+    private final AppButton saveButton;
+    private final FormPanel form;
+    private SaveAction action;
+    private boolean saved;
+
+    public FormDialog(Window owner, String title, String subtitle, JComponent form, String saveLabel) {
+        super(owner, title, ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(Color.WHITE);
+
+        JPanel header = new JPanel(new BorderLayout(0, 4));
+        header.setBackground(Color.WHITE);
+        header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(4, 0, 0, 0, Theme.ACCENT),
+                BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), new EmptyBorder(16, 24, 14, 24))));
+        JLabel t = new JLabel(title);
+        t.setFont(Theme.display(22));
+        t.setForeground(Theme.TEXT);
+        JLabel s = new JLabel(subtitle);
+        s.setFont(Theme.font(Font.PLAIN, 12));
+        s.setForeground(Theme.MUTED);
+        header.add(t, BorderLayout.NORTH);
+        header.add(s, BorderLayout.CENTER);
+
+        errorLabel = new JLabel();
+        errorLabel.setName("form.error");
+        errorLabel.setForeground(Theme.DANGER);
+        errorLabel.setFont(Theme.font(Font.BOLD, 12));
+        errorBanner = new JPanel(new BorderLayout());
+        errorBanner.setBackground(Theme.DANGER_LIGHT);
+        errorBanner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 4, 0, 0, Theme.DANGER), new EmptyBorder(10, 12, 10, 12)));
+        errorBanner.add(errorLabel, BorderLayout.CENTER);
+        errorBanner.setVisible(false);
+        JPanel bannerWrap = new JPanel(new BorderLayout());
+        bannerWrap.setBackground(Color.WHITE);
+        bannerWrap.setBorder(new EmptyBorder(12, 24, 0, 24));
+        bannerWrap.add(errorBanner);
+
+        JScrollPane scroll = new JScrollPane(form);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+
+        JPanel center = new JPanel(new BorderLayout());
+        center.setBackground(Color.WHITE);
+        center.add(bannerWrap, BorderLayout.NORTH);
+        center.add(scroll, BorderLayout.CENTER);
+
+        AppButton cancel = new AppButton("Cancel", AppButton.Variant.SECONDARY);
+        saveButton = new AppButton(saveLabel, AppButton.Variant.PRIMARY);
+        cancel.addActionListener(e -> dispose());
+        saveButton.addActionListener(e -> attemptSave());
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setBackground(Theme.SURFACE_ALT);
+        footer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(12, 24, 12, 24)));
+        JLabel legend = new JLabel("<html><font color='" + Theme.hex(Theme.DANGER) + "'>*</font> Required field</html>");
+        legend.setFont(Theme.font(Font.PLAIN, 11));
+        legend.setForeground(Theme.MUTED);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        buttons.setOpaque(false);
+        buttons.add(cancel);
+        buttons.add(saveButton);
+        footer.add(legend, BorderLayout.WEST);
+        footer.add(buttons, BorderLayout.EAST);
+
+        root.add(header, BorderLayout.NORTH);
+        root.add(center, BorderLayout.CENTER);
+        root.add(footer, BorderLayout.SOUTH);
+        setContentPane(root);
+
+        getRootPane().registerKeyboardAction(e -> dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        // Enter saves from any single-line field; text areas keep Enter for new lines
+        getRootPane().setDefaultButton(saveButton);
+        this.form = form instanceof FormPanel ? (FormPanel) form : null;
+
+        pack();
+        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        Dimension size = getSize();
+        size.width = Math.max(size.width + 20, 640);
+        size.height = Math.min(size.height + 30, (int) (screen.height * 0.92));
+        setSize(size);
+        setLocationRelativeTo(owner);
+    }
+
+    public void setSaveAction(SaveAction action) {
+        this.action = action;
+    }
+
+    public void showError(String message) {
+        // Swing renders HTML px wider than requested, so ask for less than the banner width
+        errorLabel.setText(Toast.html(message, Math.max(260, (int) ((getWidth() - 110) * 0.75))));
+        errorBanner.setVisible(true);
+        errorLabel.getAccessibleContext().setAccessibleName("Error: " + message);
+        getContentPane().validate();
+        // outline the field the message is about and move focus to it
+        if (form != null) {
+            form.showFieldError(message);
+        }
+        getContentPane().repaint();
+        Toolkit.getDefaultToolkit().beep();
+    }
+
+    /** Name of the field marked invalid by the last failed save, or null. */
+    public String getInvalidFieldName() {
+        return form == null ? null : form.invalidFieldName();
+    }
+
+    public String getErrorText() {
+        return errorBanner.isVisible() ? errorLabel.getText() : "";
+    }
+
+    private void attemptSave() {
+        if (action == null) {
+            dispose();
+            return;
+        }
+        try {
+            if (form != null) {
+                form.clearFieldErrors();
+            }
+            action.save();
+            saved = true;
+            dispose();
+        } catch (ValidationException ex) {
+            showError(ex.getMessage());
+        } catch (RuntimeException ex) {
+            // a programming error, not bad input: keep the stack trace so it can be found
+            java.util.logging.Logger.getLogger(FormDialog.class.getName())
+                    .log(java.util.logging.Level.SEVERE, "Save failed in \"" + getTitle() + "\"", ex);
+            showError("Unexpected error (" + ex.getClass().getSimpleName() + ")"
+                    + (ex.getMessage() == null ? "" : ": " + ex.getMessage())
+                    + ". Details were written to the console.");
+        }
+    }
+
+    /** Shows the dialog modally; returns true only if the save action succeeded. */
+    public boolean open() {
+        setVisible(true);
+        return saved;
+    }
+}

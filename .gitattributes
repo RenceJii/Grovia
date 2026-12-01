@@ -1,0 +1,13 @@
+# Text files are stored with LF and checked out in each computer's own style
+* text=auto
+
+# Binary files are never changed
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ttf binary
+*.otf binary
+*.docx binary
+*.pdf binary
+*.jar binary

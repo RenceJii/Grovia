@@ -1,0 +1,95 @@
+@startuml
+' Grovia use case diagram (Figure 1). docs/use-case-diagram.png is drawn from the same model.
+left to right direction
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+actor "User {abstract}" as User
+actor Client
+actor Supplier
+actor Rider
+actor Administrator as Admin
+
+Client --|> User
+Supplier --|> User
+Rider --|> User
+Admin --|> User
+
+rectangle "Grovia: Grocery Wholesale Distribution System" {
+  usecase "Sign In" as UC_SignIn
+
+  usecase "Browse Products" as UC_Browse
+  usecase "Place Order" as UC_Place
+  usecase "Request Delivery" as UC_Request
+  usecase "Track Order" as UC_Track
+  usecase "Cancel Order" as UC_Cancel
+  usecase "Apply for Membership" as UC_Apply
+
+  usecase "Update Listings & Stock" as UC_Listings
+  usecase "Prepare Order" as UC_Prepare
+
+  usecase "Update Delivery Status" as UC_DeliveryStatus
+
+  usecase "Check Stock Availability" as UC_Stock
+  usecase "Calculate Delivery Fee" as UC_Fee
+
+  usecase "View Dashboard" as UC_Dashboard
+  usecase "Manage Products" as UC_Products
+  usecase "Manage Orders" as UC_Orders
+  usecase "Manage Deliveries" as UC_Deliveries
+  usecase "Manage Pricing & Discounts" as UC_Pricing
+  usecase "Record Restock" as UC_Restock
+  usecase "Manage Customers" as UC_Customers
+  usecase "Approve Membership" as UC_Approve
+  usecase "Manage Suppliers" as UC_Suppliers
+  usecase "Manage Riders" as UC_Riders
+  usecase "Manage Service Areas" as UC_Areas
+  usecase "Manage Administrators" as UC_Admins
+}
+
+User -- UC_SignIn
+
+Client -- UC_Browse
+Client -- UC_Place
+Client -- UC_Request
+Client -- UC_Track
+Client -- UC_Cancel
+Client -- UC_Apply
+
+Supplier -- UC_Listings
+Supplier -- UC_Prepare
+
+Rider -- UC_DeliveryStatus
+
+Admin -- UC_Dashboard
+Admin -- UC_Products
+Admin -- UC_Orders
+Admin -- UC_Deliveries
+Admin -- UC_Pricing
+Admin -- UC_Restock
+Admin -- UC_Customers
+Admin -- UC_Approve
+Admin -- UC_Suppliers
+Admin -- UC_Riders
+Admin -- UC_Areas
+Admin -- UC_Admins
+
+UC_Place ..> UC_Stock : <<include>>
+UC_Orders ..> UC_Stock : <<include>>
+UC_Request ..> UC_Place : <<extend>>\n{client chooses delivery}
+UC_Request ..> UC_Fee : <<include>>
+UC_Deliveries ..> UC_Fee : <<include>>
+
+note bottom of UC_Fee
+  Delivery fee = base fee + rate per km x the barangay's
+  distance from the Cebu City hub (entered by the
+  Administrator in Service Areas). Members get the
+  delivery discount. Barangays beyond the maximum
+  distance are refused.
+end note
+
+note "Order status: Pending -> Preparing (Supplier)\n-> Out for Delivery -> Delivered (Rider)\n-> Completed (Administrator).\nThe client may cancel only while Pending." as N_Status
+UC_Prepare .. N_Status
+UC_DeliveryStatus .. N_Status
+@enduml

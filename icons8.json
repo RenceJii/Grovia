@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "icons": {
+    "pack": "fluent-systems-regular",
+    "sizes": [14, 16, 20, 22],
+    "color": "tinted at runtime from Theme (Glyphs.of)",
+    "items": {
+      "dashboard": { "id": "i6fZC6wuprSu", "commonName": "home" },
+      "products": { "id": "FnCSMZbfR6RU", "commonName": "box" },
+      "orders": { "id": "fxJr4uPpcSrl", "commonName": "purchase-order" },
+      "deliveries": { "id": "RomUe1vJhggt", "commonName": "in-transit" },
+      "restocks": { "id": "nBMj6n5lM4yr", "commonName": "warehouse" },
+      "customers": { "id": "TiSjQ8FV1EaP", "commonName": "group2" },
+      "suppliers": { "id": "lPkvUdIsvqmg", "commonName": "shop" },
+      "administrators": { "id": "LIn0atxinMWx", "commonName": "user-shield" },
+      "areas": { "id": "66GjZiOuO037", "commonName": "map-pin" },
+      "pin": { "id": "66GjZiOuO037", "commonName": "map-pin" },
+      "pricing": { "id": "QR8L4kVPAyho", "commonName": "price-tag" },
+      "sales": { "id": "6Qu2M6pepGCE", "commonName": "positive-dynamic" },
+      "money": { "id": "c6JA9p8Nnzkq", "commonName": "coins" },
+      "alert": { "id": "sWOXMMdMXpBD", "commonName": "error" },
+      "logout": { "id": "Q1xkcFuVON39", "commonName": "exit" },
+      "plus": { "id": "SpuYztywr0Vl", "commonName": "plus" },
+      "user": { "id": "zxB19VPoVLjK", "commonName": "user" },
+      "lock": { "id": "XkaSssewbJSt", "commonName": "lock" },
+      "eye": { "id": "4y6r43dyjbzw", "commonName": "visible" },
+      "eye-off": { "id": "nx1IDGruJph4", "commonName": "invisible" },
+      "search": { "id": "XU3XKgdpT0qG", "commonName": "search" },
+      "rider": { "id": "PSZWTkx6uvCG", "commonName": "motorcycle-delivery-single-box" }
+    }
+  },
+  "tokens": { "iconColor": "Theme.TEXT", "accent": "Theme.ACCENT", "radius": "Theme.ARC_CONTROL" }
+}

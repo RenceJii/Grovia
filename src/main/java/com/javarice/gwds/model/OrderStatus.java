@@ -1,0 +1,26 @@
+package com.javarice.gwds.model;
+
+public enum OrderStatus {
+    PENDING("Pending"),
+    PREPARING("Preparing"),
+    OUT_FOR_DELIVERY("Out for Delivery"),
+    DELIVERED("Delivered"),
+    COMPLETED("Completed"),
+    CANCELLED("Cancelled");
+
+    private final String label;
+
+    OrderStatus(String label) {
+        this.label = label;
+    }
+
+    /** Items, quantities and customer can only change before the order is dispatched. */
+    public boolean isEditable() {
+        return this == PENDING || this == PREPARING;
+    }
+
+    @Override
+    public String toString() {
+        return label;
+    }
+}

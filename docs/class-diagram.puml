@@ -1,0 +1,156 @@
+@startuml
+' Grovia class diagram (Figure 2). docs/class-diagram.png is drawn from the same model.
+skinparam monochrome true
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide circle
+
+abstract class User {
+  - userId: int
+  - fullName: String
+  - email: String
+  - username: String
+  - passwordHash: String
+  + login(username, password): boolean
+  + {abstract} getRole(): String
+}
+class Rider {
+  - contactNumber: String
+  - vehicle: String
+  - active: boolean
+  + dispatchLabel(): String
+}
+class Customer {
+  - businessName: String
+  - contactNumber: String
+  - deliveryAddress: String
+  - membershipStatus: MembershipStatus
+  - membershipDocuments: String
+  + applyMembership(documents)
+  + placeOrder(order): boolean
+  + isMember(): boolean
+}
+class Administrator {
+  - adminLevel: String
+  + approveMembership(customer)
+  + denyMembership(customer)
+  + verifySupplier(supplier)
+}
+class Supplier {
+  - companyName: String
+  - category: String
+  - contactNumber: String
+  - address: String
+  - verified: boolean
+  + addProduct(product)
+  + updateStock(product, newQuantity)
+}
+class ServiceArea {
+  - areaId: int
+  - barangay: String
+  - district: String
+  - distanceKm: double
+  - active: boolean
+}
+class Order {
+  - orderId: int
+  - orderDate: LocalDateTime
+  - status: OrderStatus
+  - fulfillment: FulfillmentType
+  - notes: String
+  - totalAmount: double
+  + calculateTotal(): double
+}
+class OrderItem {
+  - orderItemId: int
+  - quantity: int
+  - appliedUnitPrice: double
+  - pricingLabel: String
+  + getLineTotal(): double
+}
+class Product {
+  - productId: int
+  - name: String
+  - category: String
+  - unit: String
+  - retailPrice: double
+  - wholesalePrice: double
+  - wholesaleMinQty: int
+  - memberDiscountPercent: double
+  - stockQuantity: int
+  - reorderLevel: int
+  + calculateUnitPrice(quantity, member): double
+  + isWholesaleApplicable(quantity): boolean
+  + isLowStock(): boolean
+}
+class Delivery {
+  - deliveryId: int
+  - address: String
+  - distanceKm: double
+  - feeBeforeDiscount: double
+  - memberDiscountAmount: double
+  - deliveryFee: double
+  - status: DeliveryStatus
+  - dispatchDetails: String
+  + isWithinCebuCity(maxDistanceKm): boolean
+  + computeDeliveryFee(settings, member): double
+  + hasDispatch(): boolean
+}
+class DeliverySettings {
+  - baseFee: double
+  - ratePerKm: double
+  - maxDistanceKm: double
+  - memberDeliveryDiscountPercent: double
+}
+class RestockTransaction {
+  - restockId: int
+  - quantityAdded: int
+  - unitCost: double
+  - restockCost: double
+  - restockDate: LocalDate
+  - remarks: String
+  + recordRestock()
+  + computeRestockCost(): double
+}
+enum OrderStatus {
+  PENDING
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+enum DeliveryStatus {
+  PENDING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+}
+enum MembershipStatus {
+  NONE
+  PENDING
+  APPROVED
+  DENIED
+}
+enum FulfillmentType {
+  DELIVERY
+  PICKUP
+}
+
+User <|-- Rider
+User <|-- Customer
+User <|-- Administrator
+User <|-- Supplier
+
+Customer "1" -- "0..*" Order : places
+Customer "0..*" -- "1" ServiceArea : located in
+Order "1" *-- "1..*" OrderItem : contains
+OrderItem "0..*" -- "1" Product
+Supplier "1" -- "0..*" Product : supplies
+Order "1" -- "0..1" Delivery : ships by
+Rider "0..1" -- "0..*" Delivery : delivers
+ServiceArea "1" -- "0..*" Delivery : destination
+Product "1" -- "0..*" RestockTransaction : restocked by
+Supplier "1" -- "0..*" RestockTransaction : delivers stock
+Delivery ..> DeliverySettings : <<use>>
+@enduml

@@ -1,0 +1,149 @@
+package com.javarice.gwds.service;
+
+import com.javarice.gwds.data.DataStore;
+import com.javarice.gwds.model.Administrator;
+import com.javarice.gwds.model.Customer;
+import com.javarice.gwds.model.MembershipStatus;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * C.R.U.D. for customer accounts plus the membership application workflow
+ * (Use case 1: Register and manage account / membership).
+ */
+public class CustomerService implements CrudService<Customer, Customer> {
+
+    private final DataStore store;
+
+    public CustomerService(DataStore store) {
+        this.store = store;
+    }
+
+    @Override
+    public Customer create(Customer draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            validate(draft, -1);
+            if (draft.getMembershipStatus() == null) {
+                draft.setMembershipStatus(MembershipStatus.NONE);
+            }
+            draft.setRegisteredOn(LocalDate.now());
+            return store.customers().insert(draft);
+        });
+    }
+
+    @Override
+    public List<Customer> findAll() {
+        return store.customers().findAll();
+    }
+
+    @Override
+    public Optional<Customer> findById(int id) {
+        return store.customers().findById(id);
+    }
+
+    @Override
+    public Customer update(int id, Customer draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            Customer c = require(id);
+            validate(draft, id);
+            c.setFullName(draft.getFullName());
+            c.setEmail(draft.getEmail());
+            c.setContactNumber(draft.getContactNumber());
+            c.setBusinessName(draft.getBusinessName());
+            c.setBarangay(draft.getBarangay());
+            c.setDeliveryAddress(draft.getDeliveryAddress());
+            c.setMembershipDocuments(draft.getMembershipDocuments());
+            if (draft.getMembershipStatus() != c.getMembershipStatus()) {
+                c.setMembershipStatus(draft.getMembershipStatus());
+                c.setMembershipReviewedBy(draft.getMembershipStatus() == MembershipStatus.APPROVED
+                        || draft.getMembershipStatus() == MembershipStatus.DENIED ? "Edited by administrator" : "");
+            }
+            return c;
+        });
+    }
+
+    @Override
+    public void delete(int id) throws ValidationException {
+        Tx.run(store, () -> {
+            Customer c = require(id);
+            long orders = store.orders().findAll().stream().filter(o -> o.getCustomer() == c).count();
+            Validators.require(orders == 0, c.getFullName() + " has " + orders
+                    + " order(s) on record. Delete or reassign those orders before removing this customer.");
+            store.customers().delete(id);
+            return null;
+        });
+    }
+
+    public int orderCount(Customer c) {
+        return (int) store.orders().findAll().stream().filter(o -> o.getCustomer() == c).count();
+    }
+
+    /** Client: applies for membership for themselves; one application waits for review at a time. */
+    public Customer applyForMembership(Customer self, String documents) throws ValidationException {
+        return Tx.run(store, () -> {
+            Validators.require(self != null && store.customers().exists(self.getId()), "Sign in as a client to apply for membership.");
+            Validators.require(self.getMembershipStatus() != com.javarice.gwds.model.MembershipStatus.PENDING,
+                    "Your application is already waiting for an administrator to review it.");
+            return applyMembership(self.getId(), documents);
+        });
+    }
+
+    public Customer applyMembership(int id, String documents) throws ValidationException {
+        return Tx.run(store, () -> {
+            Customer c = require(id);
+            Validators.require(!c.isMember(), c.getFullName() + " is already a member.");
+            String docs = Validators.requireText(documents, "Supporting documents", 200);
+            c.applyMembership(docs);
+            return c;
+        });
+    }
+
+    public Customer approveMembership(int id, Administrator reviewer) throws ValidationException {
+        return Tx.run(store, () -> {
+            Customer c = require(id);
+            Validators.require(c.getMembershipStatus() == MembershipStatus.PENDING,
+                    "Only applications that are Pending Verification can be approved.");
+            Validators.require(!c.getMembershipDocuments().isBlank(),
+                    "The application has no supporting documents and cannot be approved.");
+            Validators.require(reviewer != null, "An administrator account is required to review memberships.");
+            reviewer.approveMembership(c);
+            return c;
+        });
+    }
+
+    public Customer denyMembership(int id, Administrator reviewer) throws ValidationException {
+        return Tx.run(store, () -> {
+            Customer c = require(id);
+            Validators.require(c.getMembershipStatus() == MembershipStatus.PENDING,
+                    "Only applications that are Pending Verification can be denied.");
+            Validators.require(reviewer != null, "An administrator account is required to review memberships.");
+            reviewer.denyMembership(c);
+            return c;
+        });
+    }
+
+    private Customer require(int id) throws ValidationException {
+        return findById(id).orElseThrow(() -> new ValidationException("Customer #" + id + " no longer exists."));
+    }
+
+    private void validate(Customer c, int selfId) throws ValidationException {
+        Validators.require(c != null, "No customer data was provided.");
+        c.setFullName(Validators.requireText(c.getFullName(), "Full name", 80));
+        Validators.require(c.getFullName().length() >= 2, "Full name must have at least 2 characters.");
+        c.setEmail(Validators.requireEmail(c.getEmail()));
+        Validators.require(!store.isEmailTaken(c.getEmail(), selfId),
+                "The e-mail address " + c.getEmail() + " is already registered to another account.");
+        c.setContactNumber(Validators.requirePhone(c.getContactNumber(), "Contact number"));
+        c.setBusinessName(Validators.optionalText(c.getBusinessName(), "Business name", 80));
+        Validators.requireSelected(c.getBarangay(), "the customer's Cebu City barangay");
+        Validators.require(store.serviceAreas().exists(c.getBarangay().getId()), "The selected barangay no longer exists.");
+        c.setDeliveryAddress(Validators.requireText(c.getDeliveryAddress(), "Street address", 150));
+        c.setMembershipDocuments(Validators.optionalText(c.getMembershipDocuments(), "Supporting documents", 200));
+        Validators.requireSelected(c.getMembershipStatus(), "a membership status");
+        if (c.getMembershipStatus() == MembershipStatus.PENDING || c.getMembershipStatus() == MembershipStatus.APPROVED) {
+            Validators.require(!c.getMembershipDocuments().isEmpty(),
+                    "Membership requires supporting documents (e.g. barangay clearance, DTI permit).");
+        }
+    }
+}
