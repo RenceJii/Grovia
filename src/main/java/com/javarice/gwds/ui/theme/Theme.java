@@ -107,10 +107,6 @@ public final class Theme {
                 Math.round(status.getBlue() * 0.8f));
     }
 
-    public static String fontFamily() {
-        return ThemeTypography.sansFamily();
-    }
-
     /** "#RRGGBB" for a theme colour, for use inside Swing HTML labels. */
     public static String hex(Color c) {
         return String.format("#%02X%02X%02X", c.getRed(), c.getGreen(), c.getBlue());

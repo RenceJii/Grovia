@@ -82,11 +82,6 @@ public final class DatabaseConfig {
         return new DatabaseConfig(p);
     }
 
-    /** host:port/database, for messages. */
-    public String describe() {
-        return host + ":" + port + "/" + databaseName;
-    }
-
     private Properties toProperties() {
         Properties p = new Properties();
         p.setProperty("db.host", host);

@@ -39,10 +39,6 @@ public class RestockTransaction implements Identifiable {
         this.restockId = id;
     }
 
-    public int getRestockId() {
-        return restockId;
-    }
-
     public String getCode() {
         return "RST-" + restockId;
     }

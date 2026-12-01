@@ -54,10 +54,6 @@ public class Delivery implements Identifiable {
         this.deliveryId = id;
     }
 
-    public int getDeliveryId() {
-        return deliveryId;
-    }
-
     public String getCode() {
         return "DLV-" + deliveryId;
     }

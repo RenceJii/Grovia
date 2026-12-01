@@ -4,7 +4,6 @@ import com.javarice.gwds.data.DataStore;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.ServiceArea;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -31,16 +30,6 @@ public class ServiceAreaService implements CrudService<ServiceArea, ServiceArea>
     @Override
     public List<ServiceArea> findAll() {
         return store.serviceAreas().findAll();
-    }
-
-    public List<ServiceArea> findActive() {
-        List<ServiceArea> list = new ArrayList<>();
-        for (ServiceArea a : findAll()) {
-            if (a.isActive()) {
-                list.add(a);
-            }
-        }
-        return list;
     }
 
     @Override

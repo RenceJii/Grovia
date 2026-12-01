@@ -82,7 +82,4 @@ public class EmptyState extends JPanel {
         hint.setText(hintText);
     }
 
-    public String getTitleText() {
-        return title.getText();
-    }
 }

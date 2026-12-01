@@ -16,10 +16,4 @@ public class Card extends RoundedPanel {
         super(layout, Theme.SURFACE, Theme.BORDER, Theme.ARC_CARD, padding);
     }
 
-    /** Clickable cards: the border darkens on hover. */
-    public void setHoverLift(boolean enabled) {
-        if (enabled) {
-            setHoverBorder(Theme.BRAND);
-        }
-    }
 }

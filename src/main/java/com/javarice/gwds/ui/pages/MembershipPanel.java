@@ -150,8 +150,4 @@ public class MembershipPanel extends JPanel implements Refreshable {
         repaint();
     }
 
-    /** Text of the status badge (used by the automated UI test). */
-    public String statusText() {
-        return client.getMembershipStatus().toString();
-    }
 }

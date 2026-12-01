@@ -159,10 +159,6 @@ public abstract class ConsoleFrame extends JFrame {
                 + titles.get(key).replace("&", "&amp;") + "</b></html>");
     }
 
-    public String currentPage() {
-        return current;
-    }
-
     public JComponent page(String key) {
         return pages.get(key);
     }

@@ -64,11 +64,6 @@ public class AppButton extends JButton {
         });
     }
 
-    public void setVariant(Variant variant) {
-        this.variant = variant;
-        repaint();
-    }
-
     private void stepAnimation() {
         float target = isEnabled() && getModel().isRollover() ? 1f : 0f;
         hover += (target - hover) * 0.3f;

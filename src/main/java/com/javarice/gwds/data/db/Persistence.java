@@ -128,11 +128,6 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
         }
     }
 
-    /** True when every record in the store is saved exactly as it is in the database. */
-    public boolean isSaved(DataStore store) {
-        return Mapping.capture(store).equals(snapshot);
-    }
-
     /** True when two stores hold exactly the same records, field for field (used by the tests). */
     public static boolean sameRecords(DataStore a, DataStore b) {
         return Mapping.capture(a).equals(Mapping.capture(b));

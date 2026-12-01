@@ -59,10 +59,6 @@ public class Product implements Identifiable {
         this.productId = id;
     }
 
-    public int getProductId() {
-        return productId;
-    }
-
     public String getName() {
         return name;
     }

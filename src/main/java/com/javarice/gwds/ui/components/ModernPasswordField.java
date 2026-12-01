@@ -60,10 +60,6 @@ public class ModernPasswordField extends JPasswordField {
         eye.getAccessibleContext().setAccessibleName(what);
     }
 
-    public boolean isShown() {
-        return shown;
-    }
-
     /** The eye button fills the right edge of the field. */
     @Override
     public void doLayout() {

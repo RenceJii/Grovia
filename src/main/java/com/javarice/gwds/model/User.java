@@ -65,10 +65,6 @@ public abstract class User implements Identifiable {
         this.userId = id;
     }
 
-    public int getUserId() {
-        return userId;
-    }
-
     public String getFullName() {
         return fullName;
     }

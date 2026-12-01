@@ -42,14 +42,6 @@ public class Order implements Identifiable {
         return totalAmount;
     }
 
-    public int getTotalQuantity() {
-        int q = 0;
-        for (OrderItem item : items) {
-            q += item.getQuantity();
-        }
-        return q;
-    }
-
     @Override
     public int getId() {
         return orderId;
@@ -58,10 +50,6 @@ public class Order implements Identifiable {
     @Override
     public void setId(int id) {
         this.orderId = id;
-    }
-
-    public int getOrderId() {
-        return orderId;
     }
 
     public LocalDateTime getOrderDate() {
