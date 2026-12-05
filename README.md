@@ -20,7 +20,7 @@ Their rules are enforced in the service layer, not only by hiding buttons.
 
 | Part | Used |
 |---|---|
-| Language | Java 17 |
+| Language | Java 25 |
 | User interface | Java Swing / AWT, custom components drawn with Java2D |
 | Database | MySQL (XAMPP's MariaDB 10.4), database `grovia` |
 | Database access | JDBC with MySQL Connector/J 8.4.0 (the only library) |
@@ -31,7 +31,7 @@ No application framework (no Spring, no Hibernate): the layers and the persisten
 
 ## Run it
 
-You need Windows with [XAMPP](https://www.apachefriends.org/) in `C:\xampp`, JDK 17 or newer, and Apache NetBeans.
+You need Windows with [XAMPP](https://www.apachefriends.org/) in `C:\xampp`, JDK 25, and Apache NetBeans.
 
 1. Clone the repository and open the folder in NetBeans (**File > Open Project**). It is a Maven project.
 2. Run **Clean and Build** once, so Maven downloads the MySQL driver.
