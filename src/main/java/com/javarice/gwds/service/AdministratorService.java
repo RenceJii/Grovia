@@ -68,6 +68,7 @@ public class AdministratorService implements CrudService<Administrator, Administ
             }
             a.setFullName(draft.getFullName());
             a.setEmail(draft.getEmail());
+            a.setGmailAddress(draft.getGmailAddress());
             a.setAdminLevel(draft.getAdminLevel());
             return a;
         });
@@ -98,6 +99,7 @@ public class AdministratorService implements CrudService<Administrator, Administ
         Validators.require(a != null, "No administrator data was provided.");
         a.setFullName(Validators.requireText(a.getFullName(), "Full name", 80));
         a.setEmail(Validators.requireEmail(a.getEmail()));
+        a.setGmailAddress(Validators.optionalGmail(a.getGmailAddress()));
         Validators.require(!store.isEmailTaken(a.getEmail(), selfId),
                 "The e-mail address " + a.getEmail() + " is already registered to another account.");
         Validators.require(Arrays.asList(Administrator.LEVELS).contains(a.getAdminLevel()), "Please select an admin level.");

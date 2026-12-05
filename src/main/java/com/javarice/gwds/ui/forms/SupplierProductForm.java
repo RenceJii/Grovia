@@ -1,61 +1,90 @@
 package com.javarice.gwds.ui.forms;
 
 import com.javarice.gwds.model.Product;
+import com.javarice.gwds.model.Supplier;
+import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
+import com.javarice.gwds.service.Validators;
 import com.javarice.gwds.ui.components.Fields;
 import com.javarice.gwds.ui.components.FormPanel;
-import com.javarice.gwds.ui.theme.Theme;
 import com.javarice.gwds.util.Format;
-import java.awt.Font;
-import javax.swing.JLabel;
+import java.util.Arrays;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 
 /**
- * Supplier: edit the parts of a listing a supplier owns (stock, retail and wholesale price,
- * description). The wholesale minimum and member discount stay with the administrator and are
- * shown for reference.
+ * Supplier: create or edit a product listing owned by the signed-in supplier.
  */
 public class SupplierProductForm extends FormPanel {
 
-    private final JTextField stock;
+    private final Supplier supplier;
+    private final JTextField name;
+    private final JComboBox<String> category;
+    private final JComboBox<String> unit;
     private final JTextField retail;
     private final JTextField wholesale;
+    private final JTextField minQty;
+    private final JTextField discount;
+    private final JTextField stock;
+    private final JTextField reorder;
+    private final JCheckBox registered;
     private final JTextArea description;
 
-    public SupplierProductForm(Product p) {
+    public SupplierProductForm(Services services, Supplier supplier, Product existing) {
         super(2);
-        JLabel head = new JLabel(p.getName() + "  •  " + p.getCategory() + "  •  " + p.getUnit());
-        head.setFont(Theme.font(Font.BOLD, 13));
-        addFull(head);
-        addSection("Stock and prices");
-        stock = addField("Stock Quantity", Fields.text(String.valueOf(p.getStockQuantity())), true, 2,
-                "Units on hand that clients can order now");
-        retail = addField("Retail Price (₱)", Fields.text(Format.number(p.getRetailPrice())), true);
-        wholesale = addField("Wholesale Price (₱)", Fields.text(Format.number(p.getWholesalePrice())), true, 1,
+        this.supplier = supplier;
+        boolean edit = existing != null;
+        addSection("Product listing");
+        name = addField("Product Name", Fields.text(edit ? existing.getName() : ""), true, 2, null);
+        category = addField("Category", Fields.combo(services.products.categories()), true, 1, "Pick one or type a new category");
+        category.setEditable(true);
+        category.setSelectedItem(edit ? existing.getCategory() : (supplier != null ? supplier.getCategory() : ""));
+        unit = addField("Unit", Fields.combo(Arrays.asList("kg", "sack (25 kg)", "sack (50 kg)", "bag (5 kg)",
+                "case (12 bottles)", "case (48 cans)", "case (100 cans)", "tray (30 pcs)", "tin (18 L)", "pack", "piece")),
+                true, 1, "Pick one or type a new unit");
+        unit.setEditable(true);
+        unit.setSelectedItem(edit ? existing.getUnit() : "");
+
+        addSection("Pricing tier");
+        retail = addField("Retail Price (₱)", Fields.text(edit ? Format.number(existing.getRetailPrice()) : ""), true);
+        wholesale = addField("Wholesale Price (₱)", Fields.text(edit ? Format.number(existing.getWholesalePrice()) : ""), true, 1,
                 "Must be lower than the retail price");
-        JLabel set = new JLabel("Set by Grovia: wholesale from " + p.getWholesaleMinQty() + " units, member discount "
-                + Format.percent(p.getMemberDiscountPercent()) + ".");
-        set.setFont(Theme.font(Font.PLAIN, 12));
-        set.setForeground(Theme.MUTED);
-        addFull(set);
-        description = Fields.area(p.getDescription(), 2);
+        minQty = addField("Wholesale Minimum Qty", Fields.text(edit ? String.valueOf(existing.getWholesaleMinQty()) : "10"), true, 1,
+                "Wholesale price applies from this quantity");
+        discount = addField("Member Discount (%)", Fields.text(edit ? Format.number(existing.getMemberDiscountPercent()) : "0"), true, 1,
+                "0 to 50; approved members only");
+
+        addSection("Inventory & Catalog Status");
+        stock = addField("Stock Quantity", Fields.text(edit ? String.valueOf(existing.getStockQuantity()) : "0"), true, 1,
+                edit ? "Units on hand" : "Opening stock on hand");
+        reorder = addField("Reorder Level", Fields.text(edit ? String.valueOf(existing.getReorderLevel()) : "10"), true, 1,
+                "Shown as Low Stock at or below this level");
+        registered = new JCheckBox("Item is registered and visible in the Shop catalog");
+        registered.setOpaque(false);
+        registered.setSelected(!edit || existing.isRegistered());
+        addField("Registration", registered, false, 2, "Uncheck to deregister this item from client ordering.");
+        description = Fields.area(edit ? existing.getDescription() : "", 2);
         addField("Description", Fields.scroll(description), false, 2, null);
     }
 
-    public int stock() throws ValidationException {
-        return Fields.parseInt(stock, "Stock quantity");
-    }
-
-    public double retail() throws ValidationException {
-        return Fields.parseDouble(retail, "Retail price");
-    }
-
-    public double wholesale() throws ValidationException {
-        return Fields.parseDouble(wholesale, "Wholesale price");
-    }
-
-    public String description() {
-        return description.getText().trim();
+    public Product toDraft() throws ValidationException {
+        Product p = new Product();
+        p.setSupplier(supplier);
+        p.setName(Validators.requireText(Fields.value(name), "Product name", 80));
+        Object cat = category.getEditor().getItem();
+        p.setCategory(cat == null ? "" : cat.toString().trim());
+        Object u = unit.getEditor().getItem();
+        p.setUnit(u == null ? "" : u.toString().trim());
+        p.setRetailPrice(Fields.parseDouble(retail, "Retail price"));
+        p.setWholesalePrice(Fields.parseDouble(wholesale, "Wholesale price"));
+        p.setWholesaleMinQty(Fields.parseInt(minQty, "Wholesale minimum quantity"));
+        p.setMemberDiscountPercent(Fields.parseDouble(discount, "Member discount"));
+        p.setStockQuantity(Fields.parseInt(stock, "Stock quantity"));
+        p.setReorderLevel(Fields.parseInt(reorder, "Reorder level"));
+        p.setRegistered(registered.isSelected());
+        p.setDescription(description.getText().trim());
+        return p;
     }
 }

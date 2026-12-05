@@ -100,7 +100,7 @@ public final class UiCrudVerification {
             splash.dispose();
             return null;
         });
-        // sign-in window: wrong password shows an inline error, admin / admin123 signs in
+        // Sign-in shows the wrong-password error, then accepts the displayed demo credentials.
         boolean[] signedIn = {false};
         com.javarice.gwds.ui.LoginFrame login = edt(() -> {
             com.javarice.gwds.ui.LoginFrame lf = new com.javarice.gwds.ui.LoginFrame(Services.withSampleData(),
@@ -120,23 +120,21 @@ public final class UiCrudVerification {
                 "Sign-in: wrong password shows an inline error and stays on the login screen");
         shot(login.getRootPane(), "login-error");
         edt(() -> {
-            byName(login.getContentPane(), "login.username", JTextField.class).setText("");
-            byName(login.getContentPane(), "login.autofill", AbstractButton.class).doClick();
+            byName(login.getContentPane(), "login.username", JTextField.class).setText("admin");
+            byName(login.getContentPane(), "login.password", javax.swing.JPasswordField.class).setText("admin123");
             return null;
         });
-        check(edt(() -> "admin".equals(byName(login.getContentPane(), "login.username", JTextField.class).getText())
-                && "admin123".equals(new String(byName(login.getContentPane(), "login.password",
-                        javax.swing.JPasswordField.class).getPassword()))
-                && login.getErrorText().isEmpty()),
-                "Sign-in: Auto-fill Demo fills admin / admin123 and clears the error");
+        check(edt(() -> "Welcome back".equals(byName(login.getContentPane(), "login.heading", JLabel.class).getText())
+                && "Sign in to your Grovia workspace".equals(byName(login.getContentPane(), "login.subtitle", JLabel.class).getText())),
+                "Sign-in: displays Welcome back header and subtitle without demo clutter");
         edt(() -> {
             login.getRootPane().getDefaultButton().doClick();
             return null;
         });
         check(edt(() -> signedIn[0] && !login.isDisplayable()), "Sign-in: admin / admin123 opens the console (Enter key)");
 
-        for (String page : new String[]{"dashboard", "products", "orders", "deliveries", "restocks", "customers",
-            "suppliers", "administrators", "areas", "pricing"}) {
+        for (String page : new String[]{"dashboard", "orders", "deliveries", "customers",
+            "suppliers", "riders", "administrators", "areas", "pricing"}) {
             edt(() -> {
                 frame.showPage(page);
                 return null;
@@ -145,12 +143,12 @@ public final class UiCrudVerification {
             shot(frame.getRootPane(), "page-" + page);
         }
 
-        run("Products", UiCrudVerification::products);
+        check(edt(() -> frame.page("products") == null && frame.page("restocks") == null),
+                "RBAC: Admin console does not expose product or restock pages");
         run("Customers", UiCrudVerification::customers);
         run("Suppliers", UiCrudVerification::suppliers);
         run("Administrators", UiCrudVerification::administrators);
         run("Service Areas", UiCrudVerification::serviceAreas);
-        run("Restocks", UiCrudVerification::restocks);
         run("Orders", UiCrudVerification::orders);
         run("Deliveries", UiCrudVerification::deliveries);
         run("Pricing & Discounts", UiCrudVerification::pricing);
@@ -581,25 +579,6 @@ public final class UiCrudVerification {
             frame.showPage("pricing");
             return (PricingPanel) frame.page("pricing");
         });
-        Product sugar = find(sv.products.findAll(), x -> x.getName().equals("Refined Sugar"));
-        edt(() -> {
-            JTable t = p.getTable();
-            for (int i = 0; i < t.getRowCount(); i++) {
-                if ("Refined Sugar".equals(t.getValueAt(i, 0))) {
-                    t.setRowSelectionInterval(i, i);
-                }
-            }
-            return null;
-        });
-        click(byName(p, "pricing.editTier", AbstractButton.class), w -> {
-            setText(w, "Wholesale Price (₱)", "4000");
-            press(w, "Save Pricing");
-            expectError(w, "lower than the retail", "pricing tier with wholesale above retail rejected");
-            setText(w, "Wholesale Price (₱)", "3600");
-            setText(w, "Wholesale Minimum Qty", "4");
-            press(w, "Save Pricing");
-        });
-        check(sugar.getWholesalePrice() == 3600 && sugar.getWholesaleMinQty() == 4, "UPDATE: pricing tier saved");
         JTextField max = byName(p, "Max Distance (km)", JTextField.class);
         edt(() -> {
             max.setText("0");
@@ -623,7 +602,7 @@ public final class UiCrudVerification {
             return f;
         });
         Thread.sleep(400);
-        for (String key : new String[]{"products", "orders", "deliveries", "restocks", "customers", "suppliers", "administrators", "areas"}) {
+        for (String key : new String[]{"orders", "deliveries", "customers", "suppliers", "riders", "administrators", "areas"}) {
             String card = edt(() -> {
                 empty.showPage(key);
                 return ((CrudPanel<?>) empty.page(key)).getVisibleCard();
@@ -631,11 +610,11 @@ public final class UiCrudVerification {
             check("empty".equals(card), "READ: informative empty state shown for " + key);
         }
         edt(() -> {
-            empty.showPage("products");
+            empty.showPage("orders");
             return null;
         });
         Thread.sleep(200);
-        shot(empty.getRootPane(), "empty-state-products");
+        shot(empty.getRootPane(), "empty-state-orders");
         edt(() -> {
             empty.dispose();
             return null;
@@ -683,33 +662,37 @@ public final class UiCrudVerification {
             f.setVisible(true);
             return f;
         });
-        check(edt(() -> cc instanceof com.javarice.gwds.ui.ClientConsole && cc.page("shop") != null && cc.page("orders") != null
-                && cc.page("membership") != null && cc.page("dashboard") == null && cc.page("pricing") == null
-                && cc.page("customers") == null), "Client console: only Shop, My Orders and Membership");
-        CrudPanel<Product> shop = (CrudPanel<Product>) cc.page("shop");
-        check(edt(() -> !shop.getAddButton().isVisible() && !shop.getEditButton().isVisible() && !shop.getDeleteButton().isVisible()),
-                "Client Shop: read-only (no add, edit or delete)");
+        check(edt(() -> cc instanceof com.javarice.gwds.ui.ClientConsole && cc.page("shop") instanceof com.javarice.gwds.ui.pages.ClientShopPanel
+                && cc.page("orders") != null && cc.page("membership") != null && cc.page("dashboard") == null
+                && cc.page("pricing") == null && cc.page("customers") == null),
+                "Client console: Shop & Purchase Orders, My Orders and Membership");
+        com.javarice.gwds.ui.pages.ClientShopPanel shop = (com.javarice.gwds.ui.pages.ClientShopPanel) cc.page("shop");
+        Product jasmine = find(rs.products.findAll(), x -> x.getName().equals("Jasmine Rice"));
+        int before = rs.orders.ordersOf(client).size();
+        edt(() -> {
+            JTable cat = shop.getCatalogTable();
+            for (int i = 0; i < cat.getRowCount(); i++) {
+                if ("Jasmine Rice".equals(cat.getValueAt(i, 0))) {
+                    cat.setRowSelectionInterval(i, i);
+                    break;
+                }
+            }
+            shop.getQtyField().setText("2");
+            shop.getAddToCartButton().doClick();
+            shop.getFulfillmentCombo().setSelectedItem(FulfillmentType.PICKUP);
+            shop.getPlaceOrderButton().doClick();
+            return null;
+        });
+        check(rs.orders.ordersOf(client).size() == before + 1 && rs.orders.ordersOf(client).get(0).getStatus() == OrderStatus.PENDING,
+                "Client Shop: select product, Add to Cart, Place Purchase Order");
         edt(() -> {
             cc.showPage("orders");
             return null;
         });
         CrudPanel<Order> mine = (CrudPanel<Order>) cc.page("orders");
-        check(edt(() -> mine.getAddButton().isVisible() && !mine.getEditButton().isVisible() && !mine.getDeleteButton().isVisible()
+        check(edt(() -> !mine.getAddButton().isVisible() && !mine.getEditButton().isVisible() && !mine.getDeleteButton().isVisible()
                 && mine.getModel().getRowCount() == rs.orders.ordersOf(client).size()),
-                "Client My Orders: can place, cannot edit or delete, sees only own orders");
-        Product jasmine = find(rs.products.findAll(), x -> x.getName().equals("Jasmine Rice"));
-        int before = rs.orders.ordersOf(client).size();
-        click(mine.getAddButton(), w -> {
-            check(!byName(root(w), "Customer", JComboBox.class).isEnabled() && !byName(root(w), "Order Status", JComboBox.class).isEnabled(),
-                    "Client order form: customer and status are fixed");
-            selectCombo(w, "Fulfillment", o -> o == FulfillmentType.PICKUP);
-            selectCombo(w, "Product", o -> o == jasmine);
-            setText(w, "Quantity", "2");
-            press(w, "Add to Cart");
-            press(w, "Place Order");
-        });
-        check(rs.orders.ordersOf(client).size() == before + 1 && rs.orders.ordersOf(client).get(0).getStatus() == OrderStatus.PENDING,
-                "Client: order placed through the form, Pending, in My Orders");
+                "Client My Orders: history & tracking only (ordering moved to Shop)");
         Thread.sleep(300);
         shot(cc.getRootPane(), "console-client");
         edt(() -> {
@@ -723,11 +706,16 @@ public final class UiCrudVerification {
             f.setVisible(true);
             return f;
         });
+        edt(() -> {
+            sc.showPage("products");
+            return null;
+        });
         CrudPanel<Product> myProducts = (CrudPanel<Product>) sc.page("products");
-        check(edt(() -> sc instanceof com.javarice.gwds.ui.SupplierConsole && sc.page("orders") != null && sc.page("dashboard") == null
-                && sc.page("customers") == null && !myProducts.getAddButton().isVisible() && myProducts.getEditButton().isVisible()
-                && !myProducts.getDeleteButton().isVisible() && myProducts.getModel().getRowCount() == rs.products.productsOf(supplier).size()),
-                "Supplier console: own products (edit only) and Orders to Prepare");
+        check(edt(() -> sc instanceof com.javarice.gwds.ui.SupplierConsole && sc.page("dashboard") != null
+                && sc.page("orders") != null && sc.page("restocks") != null
+                && sc.page("customers") == null && myProducts.getAddButton().isVisible() && myProducts.getEditButton().isVisible()
+                && myProducts.getDeleteButton().isVisible() && myProducts.getModel().getRowCount() == rs.products.productsOf(supplier).size()),
+                "Supplier console: Financial Dashboard, exclusive My Products (Add/Edit/Delete), Orders to Prepare, Restocks");
         CrudPanel<Order> prepare = (CrudPanel<Order>) sc.page("orders");
         edt(() -> {
             sc.showPage("orders");
@@ -735,6 +723,27 @@ public final class UiCrudVerification {
         });
         check(edt(() -> prepare.getModel().getRowCount() == rs.orders.ordersForSupplier(supplier).size() && !prepare.getAddButton().isVisible()),
                 "Supplier: Orders to Prepare lists only orders with its products");
+        edt(() -> {
+            sc.showPage("chat");
+            return null;
+        });
+        com.javarice.gwds.ui.pages.ChatPanel supChat = (com.javarice.gwds.ui.pages.ChatPanel) sc.page("chat");
+        com.javarice.gwds.model.Administrator adminPeer = rs.administrators.findAll().get(0);
+        edt(() -> {
+            supChat.selectContact(adminPeer);
+            supChat.getMessageInput().setText("UI check: escalation test to platform admin.");
+            supChat.getSendButton().doClick();
+            return null;
+        });
+        check(edt(() -> rs.chat.conversation(supplier, adminPeer).stream()
+                .anyMatch(m -> m.getBody().contains("escalation test to platform admin"))),
+                "Supplier Chat: can contact Administrator and send message");
+        Thread.sleep(300);
+        shot(sc.getRootPane(), "page-chat");
+        edt(() -> {
+            sc.showPage("orders");
+            return null;
+        });
         Thread.sleep(300);
         shot(sc.getRootPane(), "console-supplier");
         edt(() -> {
@@ -748,19 +757,40 @@ public final class UiCrudVerification {
             f.setVisible(true);
             return f;
         });
-        CrudPanel<com.javarice.gwds.model.Delivery> myDeliveries = (CrudPanel<com.javarice.gwds.model.Delivery>) rc.page("deliveries");
+        CrudPanel<com.javarice.gwds.model.Delivery> myDeliveries = ((com.javarice.gwds.ui.RiderConsole) rc).getDeliveriesPanel();
         check(edt(() -> rc instanceof com.javarice.gwds.ui.RiderConsole && rc.page("orders") == null && rc.page("dashboard") == null
                 && !myDeliveries.getAddButton().isVisible() && !myDeliveries.getEditButton().isVisible()
                 && !myDeliveries.getDeleteButton().isVisible()
+                && byName(rc.getContentPane(), "rider.status", JComboBox.class) != null
+                && "Active Deliveries".equals(myDeliveries.getFilter().getSelectedItem())
                 && myDeliveries.getModel().getRowCount() == rs.deliveries.assignedTo(rider).size()),
-                "Rider console: only its assigned deliveries, no add, edit or delete");
+                "Rider console: Active Deliveries default filter + status dropdown + assigned deliveries only");
+        int activeBefore = edt(() -> myDeliveries.getModel().getRowCount());
+        com.javarice.gwds.model.Delivery inTransit = rs.deliveries.assignedTo(rider).stream()
+                .filter(d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY).findFirst().orElseThrow();
+        select(myDeliveries, inTransit);
+        click(extra(myDeliveries, "Mark Delivered"));
+        check(edt(() -> myDeliveries.getModel().getRowCount() == activeBefore - 1 && myDeliveries.getSelected() == null),
+                "Rider console: Mark Delivered removes completed row from Active Deliveries and clears selection");
+        edt(() -> {
+            myDeliveries.getFilter().setSelectedItem("Completed History");
+            return null;
+        });
+        check(edt(() -> myDeliveries.getModel().getRowCount() == 1
+                && myDeliveries.getModel().getRow(0).getId() == inTransit.getId()),
+                "Rider console: Completed History shows delivered row");
+        edt(() -> {
+            myDeliveries.getFilter().setSelectedItem("Active Deliveries");
+            return null;
+        });
         Thread.sleep(300);
         shot(rc.getRootPane(), "console-rider");
         edt(() -> {
             rc.dispose();
             return null;
         });
-        check(edt(() -> frame.page("riders") != null), "Admin console: Riders page for managing riders");
+        check(edt(() -> frame.page("riders") != null && frame.page("chat") instanceof com.javarice.gwds.ui.pages.ChatPanel),
+                "Admin console: Riders and Messages pages registered");
     }
 
     /** Bundled product photos are found by product name and cropped to fill a tile. */

@@ -7,6 +7,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
@@ -45,10 +46,19 @@ public class FormDialog extends JDialog {
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(Color.WHITE);
 
-        JPanel header = new JPanel(new BorderLayout(0, 4));
+        JPanel header = new JPanel(new BorderLayout(0, 4)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setPaint(new java.awt.GradientPaint(0f, 0f, Theme.ACCENT, getWidth(), 0f, Theme.ACCENT_HOVER));
+                g2.fillRect(0, 0, getWidth(), 4);
+                g2.dispose();
+            }
+        };
         header.setBackground(Color.WHITE);
-        header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(4, 0, 0, 0, Theme.ACCENT),
-                BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), new EmptyBorder(16, 24, 14, 24))));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), new EmptyBorder(20, 24, 14, 24)));
         JLabel t = new JLabel(title);
         t.setFont(Theme.display(22));
         t.setForeground(Theme.TEXT);
@@ -88,9 +98,9 @@ public class FormDialog extends JDialog {
         cancel.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> attemptSave());
         JPanel footer = new JPanel(new BorderLayout());
-        footer.setBackground(Theme.SURFACE_ALT);
+        footer.setBackground(Theme.BG);
         footer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(12, 24, 12, 24)));
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(14, 24, 14, 24)));
         JLabel legend = new JLabel("<html><font color='" + Theme.hex(Theme.DANGER) + "'>*</font> Required field</html>");
         legend.setFont(Theme.font(Font.PLAIN, 11));
         legend.setForeground(Theme.MUTED);

@@ -1,15 +1,10 @@
 package com.javarice.gwds.ui.login;
 
 import com.javarice.gwds.ui.components.Brand;
-import com.javarice.gwds.ui.components.FlatProgressBar;
-import com.javarice.gwds.ui.components.RoundedPanel;
-import com.javarice.gwds.ui.components.Sparkline;
-import com.javarice.gwds.ui.components.StatusBadge;
-import com.javarice.gwds.ui.components.WrapText;
-import com.javarice.gwds.ui.theme.Theme;
-import com.javarice.gwds.ui.theme.ThemePalette;
 import com.javarice.gwds.ui.theme.ThemeTypography;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -17,38 +12,121 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
+import java.awt.GraphicsEnvironment;
+import java.awt.LinearGradientPaint;
+import java.awt.RadialGradientPaint;
+import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
+import java.awt.font.LineBreakMeasurer;
+import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
+import java.awt.geom.Point2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.text.AttributedString;
+import java.util.Arrays;
+import java.util.List;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Left side of the sign-in window: Deep Slate Navy surface with the Grovia lockup, the hero copy, an
- * aligned bento grid of live metrics and the attribution line. Layout managers only.
+ * Left side of the sign-in window: editorial midnight-to-sapphire canvas with subtle
+ * architectural grid lines, two slow atmospheric ambient light orbs, and luxury typography
+ * for the Grovia brand lockup, mixed-weight headline, and subtitle.
  */
 public class ShowcasePanel extends JPanel {
 
-    private static final int PAD = 48;
-    private static final int GAP = 12;
+    private static final int PAD = 56;
+    private static final Color MIDNIGHT = new Color(0x070D19);
+    private static final Color SAPPHIRE = new Color(0x102042);
+    private static final Color CHAMPAGNE_GOLD = new Color(0xE5A93B);
+    private static final Color HEADLINE_LIGHT = new Color(0xCBD5E1);
+    private static final Color SUBTITLE_SLATE = new Color(0x94A3B8);
+    private static final Color GRID_LINE = new Color(255, 255, 255, 7);
 
-    public ShowcasePanel(ShowcaseData data) {
+    private final Timer glowTimer;
+    private double phase;
+
+    public ShowcasePanel() {
         super(new BorderLayout());
-        setBackground(ThemePalette.SLATE_NAVY);
-        setBorder(new EmptyBorder(40, PAD, 32, PAD));
-        add(lockup(), BorderLayout.NORTH);
-        add(body(data), BorderLayout.CENTER);
-        add(label("JAVA RICE • CSIT228 Wholesale Console", ThemeTypography.sans(Font.PLAIN, 12),
-                ThemePalette.ON_DARK_MUTED), BorderLayout.SOUTH);
+        setBackground(MIDNIGHT);
+        setBorder(new EmptyBorder(48, PAD, 48, PAD));
+        add(brandContent(), BorderLayout.CENTER);
+
+        glowTimer = new Timer(30, e -> {
+            phase += 0.022;
+            if (phase >= Math.PI * 2.0) {
+                phase -= Math.PI * 2.0;
+            }
+            repaint();
+        });
+        glowTimer.setCoalesce(true);
+        glowTimer.start();
     }
 
-    // ---------------------------------------------------------------- lockup
+    /** Stops the ambient glow timer when the owning window is disposed. */
+    public void stopAnimation() {
+        glowTimer.stop();
+    }
+
+    private JComponent brandContent() {
+        JPanel col = new JPanel();
+        col.setOpaque(false);
+        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
+
+        JComponent lockup = lockup();
+
+        // Sleek 40px x 2px champagne-gold accent rule
+        JComponent accent = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                ThemeTypography.smooth(g2);
+                g2.setColor(CHAMPAGNE_GOLD);
+                g2.fill(new RoundRectangle2D.Float(0, 0, 40, 2, 2, 2));
+                g2.dispose();
+            }
+        };
+        Dimension ruleSize = new Dimension(40, 2);
+        accent.setPreferredSize(ruleSize);
+        accent.setMaximumSize(ruleSize);
+
+        JLabel heroTop = new JLabel("Grocery wholesale for");
+        heroTop.setFont(lightSans(36));
+        heroTop.setForeground(HEADLINE_LIGHT);
+
+        JLabel heroBottom = new JLabel("Cebu City.");
+        heroBottom.setFont(ThemeTypography.sans(Font.BOLD, 38));
+        heroBottom.setForeground(Color.WHITE);
+
+        SubtitleBlock subtitle = new SubtitleBlock(
+                "Track stock, take orders and dispatch deliveries from one console.",
+                ThemeTypography.sans(Font.PLAIN, 14),
+                SUBTITLE_SLATE,
+                360);
+
+        for (JComponent c : new JComponent[]{lockup, accent, heroTop, heroBottom, subtitle}) {
+            c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
+
+        col.add(Box.createVerticalGlue());
+        col.add(lockup);
+        col.add(Box.createVerticalStrut(28));
+        col.add(accent);
+        col.add(Box.createVerticalStrut(22));
+        col.add(heroTop);
+        col.add(Box.createVerticalStrut(2));
+        col.add(heroBottom);
+        col.add(Box.createVerticalStrut(16));
+        col.add(subtitle);
+        col.add(Box.createVerticalGlue());
+        return col;
+    }
 
     private JComponent lockup() {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -63,185 +141,151 @@ public class ShowcasePanel extends JPanel {
             }
         };
         emblem.setPreferredSize(new Dimension(40, 40));
-        JLabel name = label("Grovia", ThemeTypography.heading(22), ThemePalette.ON_DARK);
-        name.setBorder(new EmptyBorder(0, 12, 0, 12));
+        JLabel name = new JLabel("Grovia");
+        name.setFont(semiBoldSans(24));
+        name.setForeground(Color.WHITE);
+        name.setBorder(new EmptyBorder(0, 14, 0, 0));
         row.add(emblem);
         row.add(name);
-        row.add(new Badge("WHOLESALE OS • CEBU"));
+        row.setMaximumSize(new Dimension(420, 44));
         return row;
     }
 
-    /** Cream pill with amber text next to the wordmark. */
-    private static final class Badge extends JComponent {
-        private final String text;
+    private static Font semiBoldSans(int size) {
+        List<String> fonts = Arrays.asList(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
+        if (fonts.contains("Segoe UI Semibold")) {
+            return new Font("Segoe UI Semibold", Font.PLAIN, size);
+        }
+        return ThemeTypography.heading(size);
+    }
 
-        Badge(String text) {
+    private static Font lightSans(int size) {
+        List<String> fonts = Arrays.asList(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
+        if (fonts.contains("Segoe UI Light")) {
+            return new Font("Segoe UI Light", Font.PLAIN, size);
+        }
+        return ThemeTypography.sans(Font.PLAIN, size);
+    }
+
+    /** Multi-line subtitle with crisp 360px wrap width and generous editorial line spacing. */
+    private static final class SubtitleBlock extends JComponent {
+        private final String text;
+        private final Font font;
+        private final Color color;
+        private final int maxWidth;
+
+        SubtitleBlock(String text, Font font, Color color, int maxWidth) {
             this.text = text;
-            setFont(ThemeTypography.sans(Font.BOLD, 10));
+            this.font = font;
+            this.color = color;
+            this.maxWidth = maxWidth;
         }
 
         @Override
         public Dimension getPreferredSize() {
-            return new Dimension(getFontMetrics(getFont()).stringWidth(text) + 20, 40);
+            FontMetrics fm = getFontMetrics(font);
+            int lineHeight = Math.round(fm.getHeight() * 1.45f);
+            int lines = measureLines(fm.getFontRenderContext());
+            return new Dimension(maxWidth, Math.max(lineHeight, lines * lineHeight));
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return new Dimension(maxWidth, getPreferredSize().height);
+        }
+
+        private int measureLines(FontRenderContext frc) {
+            AttributedString as = new AttributedString(text);
+            as.addAttribute(TextAttribute.FONT, font);
+            LineBreakMeasurer measurer = new LineBreakMeasurer(as.getIterator(), frc);
+            int count = 0;
+            while (measurer.getPosition() < text.length()) {
+                measurer.nextLayout(maxWidth);
+                count++;
+            }
+            return count;
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             ThemeTypography.smooth(g2);
-            g2.setFont(getFont());
+            g2.setColor(color);
+            g2.setFont(font);
             FontMetrics fm = g2.getFontMetrics();
-            float h = 22;
-            float y = (getHeight() - h) / 2f;
-            RoundRectangle2D pill = new RoundRectangle2D.Float(0.5f, y, getWidth() - 1, h, h, h);
-            g2.setColor(ThemePalette.YELLOW_TINT);
-            g2.fill(pill);
-            g2.setColor(ThemePalette.AMBER_TEXT);
-            g2.drawString(text, 10, y + (h - fm.getHeight()) / 2f + fm.getAscent());
+            float lineHeight = fm.getHeight() * 1.45f;
+            AttributedString as = new AttributedString(text);
+            as.addAttribute(TextAttribute.FONT, font);
+            LineBreakMeasurer measurer = new LineBreakMeasurer(as.getIterator(), g2.getFontRenderContext());
+            float y = fm.getAscent();
+            while (measurer.getPosition() < text.length()) {
+                TextLayout layout = measurer.nextLayout(maxWidth);
+                layout.draw(g2, 0f, y);
+                y += lineHeight;
+            }
             g2.dispose();
         }
     }
 
-    // ---------------------------------------------------------------- hero + bento
-
-    private JComponent body(ShowcaseData d) {
-        JPanel col = new JPanel();
-        col.setOpaque(false);
-        col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
-        WrapText hero = new WrapText("Grocery wholesale for Cebu City.", ThemeTypography.heading(40), ThemePalette.ON_DARK, 460);
-        WrapText sub = new WrapText("Track stock, take orders and dispatch deliveries from one console.",
-                ThemeTypography.sans(Font.PLAIN, 15), ThemePalette.ON_DARK_MUTED, 420);
-        JComponent grid = bento(d);
-        JComponent accent = new JComponent() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                ThemeTypography.smooth(g2);
-                g2.setColor(ThemePalette.HARVEST_YELLOW);
-                g2.fill(new RoundRectangle2D.Float(0, 0, 44, 4, 4, 4));
-                g2.dispose();
-            }
-        };
-        Dimension ad = new Dimension(44, 4);
-        accent.setPreferredSize(ad);
-        accent.setMaximumSize(ad);
-        for (JComponent c : new JComponent[]{accent, hero, sub, grid}) {
-            c.setAlignmentX(Component.LEFT_ALIGNMENT);
-        }
-        col.add(Box.createVerticalGlue());
-        col.add(accent);
-        col.add(Box.createVerticalStrut(20));
-        col.add(hero);
-        col.add(Box.createVerticalStrut(12));
-        col.add(sub);
-        col.add(Box.createVerticalStrut(32));
-        col.add(grid);
-        col.add(Box.createVerticalGlue());
-        return col;
-    }
-
-    private JComponent bento(ShowcaseData d) {
-        JPanel grid = new JPanel(new GridBagLayout());
-        grid.setOpaque(false);
-        GridBagConstraints c = new GridBagConstraints();
-        c.fill = GridBagConstraints.BOTH;
-        c.weightx = 1;
-        c.gridx = 0;
-        c.gridy = 0;
-        c.gridwidth = 2;
-        c.insets = new Insets(0, 0, GAP, 0);
-        grid.add(dispatchCard(d), c);
-        c.gridy = 1;
-        c.gridwidth = 1;
-        c.insets = new Insets(0, 0, 0, GAP / 2);
-        grid.add(skuCard(d), c);
-        c.gridx = 1;
-        c.insets = new Insets(0, GAP / 2, 0, 0);
-        grid.add(volumeCard(d), c);
-        grid.setMaximumSize(new Dimension(520, grid.getPreferredSize().height + 40));
-        return grid;
-    }
-
-    private JComponent dispatchCard(ShowcaseData d) {
-        RoundedPanel card = RoundedPanel.glass(new BorderLayout(12, 0), 16);
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        text.add(caption("Live dispatch"));
-        text.add(Box.createVerticalStrut(6));
-        JPanel line = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        line.setOpaque(false);
-        line.setAlignmentX(Component.LEFT_ALIGNMENT);
-        line.add(label(d.dispatchCode(), ThemeTypography.mono(Font.BOLD, 15), ThemePalette.ON_DARK));
-        line.add(label("  •  " + d.dispatchPlace(), ThemeTypography.sans(Font.PLAIN, 13), ThemePalette.ON_DARK_MUTED));
-        text.add(line);
-        StatusBadge badge = new StatusBadge(d.dispatchStatus());
-        badge.setOnDark(true);
-        JPanel badgeWrap = new JPanel(new java.awt.GridBagLayout());
-        badgeWrap.setOpaque(false);
-        badgeWrap.add(badge);
-        card.add(text, BorderLayout.CENTER);
-        card.add(badgeWrap, BorderLayout.EAST);
-        return card;
-    }
-
-    private JComponent skuCard(ShowcaseData d) {
-        RoundedPanel card = RoundedPanel.glass(null, 16);
-        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        FlatProgressBar bar = new FlatProgressBar(ThemePalette.SLATE_700, ThemePalette.HARVEST_YELLOW);
-        float share = d.totalSkus() == 0 ? 0f : d.activeSkus() / (float) d.totalSkus();
-        bar.setValue(share);
-        bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 6));
-        JLabel value = label(String.format("%,d", d.activeSkus()), ThemeTypography.mono(Font.BOLD, 28), ThemePalette.ON_DARK);
-        JLabel note = caption(Math.round(share * 100) + "% of " + String.format("%,d", d.totalSkus()) + " in stock");
-        for (JComponent c : new JComponent[]{bar, value, note}) {
-            c.setAlignmentX(Component.LEFT_ALIGNMENT);
-        }
-        card.add(caption("Active SKUs"));
-        card.add(Box.createVerticalStrut(4));
-        card.add(value);
-        card.add(Box.createVerticalStrut(10));
-        card.add(bar);
-        card.add(Box.createVerticalStrut(8));
-        card.add(note);
-        return card;
-    }
-
-    private JComponent volumeCard(ShowcaseData d) {
-        RoundedPanel card = RoundedPanel.glass(new BorderLayout(0, 10), 16);
-        int total = 0;
-        for (int v : d.weeklyUnits()) {
-            total += v;
-        }
-        JPanel head = new JPanel(new BorderLayout());
-        head.setOpaque(false);
-        head.add(caption("Weekly Volume"), BorderLayout.WEST);
-        head.add(label(String.format("%,d units", total), ThemeTypography.mono(Font.BOLD, 12), ThemePalette.ON_DARK), BorderLayout.EAST);
-        Sparkline spark = new Sparkline(ThemePalette.COBALT_LIGHT, ThemePalette.HARVEST_YELLOW,
-                ThemePalette.ON_DARK_MUTED);
-        spark.setData(d.weeklyUnits(), d.dayLabels());
-        spark.setPreferredSize(new Dimension(150, 70));
-        card.add(head, BorderLayout.NORTH);
-        card.add(spark, BorderLayout.CENTER);
-        return card;
-    }
-
-    private static JLabel caption(String text) {
-        JLabel l = label(text, ThemeTypography.sans(Font.PLAIN, 12), ThemePalette.ON_DARK_MUTED);
-        l.setAlignmentX(Component.LEFT_ALIGNMENT);
-        return l;
-    }
-
-    private static JLabel label(String text, Font font, java.awt.Color color) {
-        JLabel l = new JLabel(text);
-        l.setFont(font);
-        l.setForeground(color);
-        return l;
-    }
-
     @Override
     protected void paintComponent(Graphics g) {
-        g.setColor(Theme.BRAND_DARK);
-        g.fillRect(0, 0, getWidth(), getHeight());
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            g2.dispose();
+            return;
+        }
+
+        // Diagonal LinearGradientPaint: deep midnight (#070D19) to rich sapphire navy (#102042)
+        g2.setPaint(new LinearGradientPaint(0f, 0f, w, h, new float[]{0f, 1f}, new Color[]{MIDNIGHT, SAPPHIRE}));
+        g2.fillRect(0, 0, w, h);
+
+        // Subtle architectural hairline grid + fine diagonal accent
+        g2.setColor(GRID_LINE);
+        g2.setStroke(new BasicStroke(1f));
+        int step = 48;
+        for (int x = step; x < w; x += step) {
+            g2.drawLine(x, 0, x, h);
+        }
+        for (int y = step; y < h; y += step) {
+            g2.drawLine(0, y, w, y);
+        }
+        g2.drawLine(0, h, w, 0);
+
+        float breath = (float) (0.5 + 0.5 * Math.sin(phase));
+        float driftX = (float) Math.cos(phase * 0.7) * 24f;
+        float driftY = (float) Math.sin(phase * 0.9) * 18f;
+
+        // Orb 1: Warm champagne-gold glow gently pulsing behind the Grovia logo/headline area
+        int goldAlpha = Math.round(18 + 14 * breath); // centered around 26
+        float goldRadius = Math.max(w, h) * (0.48f + 0.05f * breath);
+        g2.setPaint(new RadialGradientPaint(
+                new Point2D.Float(w * 0.28f, h * 0.44f),
+                goldRadius,
+                new float[]{0f, 0.55f, 1f},
+                new Color[]{
+                    new Color(229, 169, 59, goldAlpha),
+                    new Color(229, 169, 59, goldAlpha / 3),
+                    new Color(229, 169, 59, 0)
+                }));
+        g2.fillRect(0, 0, w, h);
+
+        // Orb 2: Deep royal-indigo glow slowly drifting in the lower-right quadrant
+        int indigoAlpha = Math.round(28 + 12 * (1f - breath)); // centered around 34
+        float indigoRadius = Math.max(w, h) * 0.62f;
+        g2.setPaint(new RadialGradientPaint(
+                new Point2D.Float(w * 0.78f + driftX, h * 0.76f + driftY),
+                indigoRadius,
+                new float[]{0f, 0.6f, 1f},
+                new Color[]{
+                    new Color(30, 64, 175, indigoAlpha),
+                    new Color(30, 64, 175, indigoAlpha / 3),
+                    new Color(30, 64, 175, 0)
+                }));
+        g2.fillRect(0, 0, w, h);
+
+        g2.dispose();
     }
 }

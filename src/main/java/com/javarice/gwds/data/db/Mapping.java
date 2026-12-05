@@ -10,20 +10,24 @@ import static com.javarice.gwds.data.db.Table.Type.TEXT;
 import com.javarice.gwds.data.DataStore;
 import com.javarice.gwds.data.Repository;
 import com.javarice.gwds.model.Administrator;
+import com.javarice.gwds.model.ChatMessage;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliverySettings;
 import com.javarice.gwds.model.DeliveryStatus;
 import com.javarice.gwds.model.FulfillmentType;
 import com.javarice.gwds.model.MembershipStatus;
+import com.javarice.gwds.model.MembershipTier;
 import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.model.RestockTransaction;
 import com.javarice.gwds.model.Rider;
+import com.javarice.gwds.model.RiderStatus;
 import com.javarice.gwds.model.ServiceArea;
 import com.javarice.gwds.model.Supplier;
+import com.javarice.gwds.model.SupplierExpense;
 import com.javarice.gwds.model.User;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -51,22 +55,23 @@ final class Mapping {
             new Table("service_areas", "area_id",
                     "barangay", TEXT, "district", TEXT, "distance_km", DECIMAL, "is_active", BOOL),
             new Table("users", "user_id",
-                    "role", TEXT, "full_name", TEXT, "email", TEXT, "username", TEXT, "password_hash", TEXT),
+                    "role", TEXT, "full_name", TEXT, "email", TEXT, "gmail_address", TEXT, "username", TEXT, "password_hash", TEXT),
             new Table("customers", "user_id",
                     "business_name", TEXT, "contact_number", TEXT, "delivery_address", TEXT, "service_area_id", INT,
-                    "membership_status", TEXT, "membership_documents", TEXT, "membership_reviewed_by", TEXT,
-                    "registered_on", DATE),
+                    "membership_status", TEXT, "membership_tier", TEXT, "membership_documents", TEXT, "membership_reviewed_by", TEXT,
+                    "registered_on", DATE, "consecutive_cancellations", INT, "warning_notice", TEXT, "warning_sent_at", DATETIME),
             new Table("suppliers", "user_id",
-                    "company_name", TEXT, "category", TEXT, "products_offered", TEXT, "service_area", TEXT,
-                    "contact_number", TEXT, "alternate_number", TEXT, "address", TEXT, "logo", TEXT, "is_verified", BOOL),
+                    "company_name", TEXT, "business_permit_tin", TEXT, "category", TEXT, "products_offered", TEXT, "service_area", TEXT,
+                    "contact_number", TEXT, "alternate_number", TEXT, "address", TEXT, "warehouse_address", TEXT, "logo", TEXT, "is_verified", BOOL),
             new Table("administrators", "user_id",
                     "admin_level", TEXT),
             new Table("riders", "user_id",
-                    "contact_number", TEXT, "vehicle", TEXT, "is_active", BOOL),
+                    "contact_number", TEXT, "vehicle_type", TEXT, "plate_number", TEXT, "vehicle", TEXT,
+                    "is_active", BOOL, "rider_status", TEXT, "status_updated_at", DATETIME),
             new Table("products", "product_id",
                     "supplier_id", INT, "name", TEXT, "category", TEXT, "unit", TEXT, "description", TEXT,
                     "retail_price", DECIMAL, "wholesale_price", DECIMAL, "wholesale_min_qty", INT,
-                    "member_discount_percent", DECIMAL, "stock_quantity", INT, "reorder_level", INT),
+                    "member_discount_percent", DECIMAL, "stock_quantity", INT, "reorder_level", INT, "is_registered", BOOL),
             new Table("orders", "order_id",
                     "customer_id", INT, "order_date", DATETIME, "customer_tag", TEXT, "status", TEXT,
                     "fulfillment", TEXT, "notes", TEXT, "total_amount", DECIMAL),
@@ -80,6 +85,10 @@ final class Mapping {
             new Table("restock_transactions", "restock_id",
                     "product_id", INT, "supplier_id", INT, "quantity_added", INT, "unit_cost", DECIMAL,
                     "restock_cost", DECIMAL, "restock_date", DATE, "remarks", TEXT),
+            new Table("supplier_expenses", "expense_id",
+                    "supplier_id", INT, "category", TEXT, "description", TEXT, "amount", DECIMAL, "expense_date", DATE),
+            new Table("chat_messages", "message_id",
+                    "sender_id", INT, "recipient_id", INT, "body", TEXT, "sent_at", DATETIME, "is_read", BOOL),
             new Table("delivery_settings", "settings_id",
                     "base_fee", DECIMAL, "rate_per_km", DECIMAL, "max_distance_km", DECIMAL,
                     "member_delivery_discount_percent", DECIMAL));
@@ -111,28 +120,34 @@ final class Mapping {
         }
         for (User u : s.allUsers()) {
             rows.of("users").put(u.getId(), row(role(u), text(u.getFullName()), orNull(u.getEmail()),
-                    orNull(u.getUsername()), orNull(u.getPasswordHash())));
+                    orNull(u.getGmailAddress()), orNull(u.getUsername()), orNull(u.getPasswordHash())));
         }
         for (Customer c : s.customers().findAll()) {
             rows.of("customers").put(c.getId(), row(text(c.getBusinessName()), text(c.getContactNumber()),
                     text(c.getDeliveryAddress()), idOf(c.getBarangay()), name(c.getMembershipStatus()),
-                    text(c.getMembershipDocuments()), text(c.getMembershipReviewedBy()), c.getRegisteredOn()));
+                    name(c.getMembershipTier()), text(c.getMembershipDocuments()), text(c.getMembershipReviewedBy()),
+                    c.getRegisteredOn(), c.getConsecutiveCancellations(), text(c.getWarningNotice()),
+                    seconds(c.getWarningSentAt())));
         }
         for (Supplier sp : s.suppliers().findAll()) {
-            rows.of("suppliers").put(sp.getId(), row(text(sp.getCompanyName()), sp.getCategory(),
-                    text(sp.getProductsOffered()), text(sp.getServiceArea()), text(sp.getContactNumber()),
-                    text(sp.getAlternateNumber()), text(sp.getAddress()), text(sp.getLogo()), sp.isVerified()));
+            rows.of("suppliers").put(sp.getId(), row(text(sp.getCompanyName()), text(sp.getBusinessPermitTin()),
+                    sp.getCategory(), text(sp.getProductsOffered()), text(sp.getServiceArea()), text(sp.getContactNumber()),
+                    text(sp.getAlternateNumber()), text(sp.getAddress()), text(sp.getWarehouseAddress()),
+                    text(sp.getLogo()), sp.isVerified()));
         }
         for (Administrator a : s.administrators().findAll()) {
             rows.of("administrators").put(a.getId(), row(a.getAdminLevel()));
         }
         for (Rider r : s.riders().findAll()) {
-            rows.of("riders").put(r.getId(), row(text(r.getContactNumber()), text(r.getVehicle()), r.isActive()));
+            rows.of("riders").put(r.getId(), row(text(r.getContactNumber()), text(r.getVehicleType()),
+                    text(r.getPlateNumber()), text(r.getVehicle()), r.isActive(),
+                    name(r.getStatus()), seconds(r.getStatusUpdatedAt())));
         }
         for (Product p : s.products().findAll()) {
             rows.of("products").put(p.getId(), row(idOf(p.getSupplier()), text(p.getName()), text(p.getCategory()),
                     text(p.getUnit()), text(p.getDescription()), money(p.getRetailPrice()), money(p.getWholesalePrice()),
-                    p.getWholesaleMinQty(), money(p.getMemberDiscountPercent()), p.getStockQuantity(), p.getReorderLevel()));
+                    p.getWholesaleMinQty(), money(p.getMemberDiscountPercent()), p.getStockQuantity(), p.getReorderLevel(),
+                    p.isRegistered()));
         }
         for (Order o : s.orders().findAll()) {
             rows.of("orders").put(o.getId(), row(idOf(o.getCustomer()), seconds(o.getOrderDate()), o.getCustomerTag(),
@@ -152,6 +167,14 @@ final class Mapping {
             rows.of("restock_transactions").put(r.getId(), row(idOf(r.getProduct()), idOf(r.getSupplier()),
                     r.getQuantityAdded(), money(r.getUnitCost()), money(r.getRestockCost()), r.getRestockDate(),
                     text(r.getRemarks())));
+        }
+        for (SupplierExpense ex : s.supplierExpenses().findAll()) {
+            rows.of("supplier_expenses").put(ex.getId(), row(idOf(ex.getSupplier()), text(ex.getCategory()),
+                    text(ex.getDescription()), money(ex.getAmount()), ex.getExpenseDate()));
+        }
+        for (ChatMessage cm : s.chatMessages().findAll()) {
+            rows.of("chat_messages").put(cm.getId(), row(idOf(cm.getSender()), idOf(cm.getRecipient()),
+                    text(cm.getBody()), seconds(cm.getSentAt()), cm.isRead()));
         }
         DeliverySettings st = s.deliverySettings();
         rows.of("delivery_settings").put(1, row(money(st.getBaseFee()), money(st.getRatePerKm()),
@@ -191,27 +214,37 @@ final class Mapping {
             c.setDeliveryAddress(str(r.get(2)));
             c.setBarangay(find(s.serviceAreas(), r.get(3), "service area"));
             c.setMembershipStatus(MembershipStatus.valueOf(str(r.get(4))));
-            c.setMembershipDocuments(str(r.get(5)));
-            c.setMembershipReviewedBy(str(r.get(6)));
-            c.setRegisteredOn((LocalDate) r.get(7));
+            c.setMembershipTier(r.get(5) == null ? MembershipTier.STANDARD : MembershipTier.valueOf(str(r.get(5))));
+            c.setMembershipDocuments(str(r.get(6)));
+            c.setMembershipReviewedBy(str(r.get(7)));
+            c.setRegisteredOn((LocalDate) r.get(8));
+            c.setConsecutiveCancellations(r.get(9) == null ? 0 : (Integer) r.get(9));
+            c.setWarningNotice(str(r.get(10)));
+            c.setWarningSentAt((LocalDateTime) r.get(11));
         });
         syncUsers(s.suppliers(), rows.of("suppliers"), users, Supplier::new, (sp, r) -> {
             sp.setCompanyName(str(r.get(0)));
-            sp.setCategory(str(r.get(1)));
-            sp.setProductsOffered(str(r.get(2)));
-            sp.setServiceArea(str(r.get(3)));
-            sp.setContactNumber(str(r.get(4)));
-            sp.setAlternateNumber(str(r.get(5)));
-            sp.setAddress(str(r.get(6)));
-            sp.setLogo(str(r.get(7)));
-            sp.setVerified((Boolean) r.get(8));
+            sp.setBusinessPermitTin(str(r.get(1)));
+            sp.setCategory(str(r.get(2)));
+            sp.setProductsOffered(str(r.get(3)));
+            sp.setServiceArea(str(r.get(4)));
+            sp.setContactNumber(str(r.get(5)));
+            sp.setAlternateNumber(str(r.get(6)));
+            sp.setAddress(str(r.get(7)));
+            sp.setWarehouseAddress(str(r.get(8)));
+            sp.setLogo(str(r.get(9)));
+            sp.setVerified((Boolean) r.get(10));
         });
         syncUsers(s.administrators(), rows.of("administrators"), users, Administrator::new,
                 (a, r) -> a.setAdminLevel(str(r.get(0))));
         syncUsers(s.riders(), rows.of("riders"), users, Rider::new, (rd, r) -> {
             rd.setContactNumber(str(r.get(0)));
-            rd.setVehicle(str(r.get(1)));
-            rd.setActive((Boolean) r.get(2));
+            rd.setVehicleType(str(r.get(1)));
+            rd.setPlateNumber(str(r.get(2)));
+            rd.setVehicle(str(r.get(3)));
+            RiderStatus stEnum = r.get(5) != null ? RiderStatus.valueOf(str(r.get(5)))
+                    : ((Boolean) r.get(4) ? RiderStatus.ACTIVE : RiderStatus.OFF_DUTY);
+            rd.restoreStatus(stEnum, (LocalDateTime) r.get(6));
         });
 
         sync(s.products(), rows.of("products"), Product::new, (p, r) -> {
@@ -226,6 +259,7 @@ final class Mapping {
             p.setMemberDiscountPercent(dbl(r.get(8)));
             p.setStockQuantity((Integer) r.get(9));
             p.setReorderLevel((Integer) r.get(10));
+            p.setRegistered(r.get(11) == null || (Boolean) r.get(11));
         });
 
         // order items are rebuilt below; keep the existing item objects to reuse them by id
@@ -284,6 +318,22 @@ final class Mapping {
             rt.setRestockDate((LocalDate) r.get(5));
             rt.setRemarks(str(r.get(6)));
         });
+
+        sync(s.supplierExpenses(), rows.of("supplier_expenses"), SupplierExpense::new, (ex, r) -> {
+            ex.setSupplier(find(s.suppliers(), r.get(0), "supplier"));
+            ex.setCategory(str(r.get(1)));
+            ex.setDescription(str(r.get(2)));
+            ex.setAmount(dbl(r.get(3)));
+            ex.setExpenseDate((LocalDate) r.get(4));
+        });
+
+        sync(s.chatMessages(), rows.of("chat_messages"), ChatMessage::new, (cm, r) -> {
+            cm.setSender(findUser(s, r.get(0), "sender"));
+            cm.setRecipient(findUser(s, r.get(1), "recipient"));
+            cm.setBody(str(r.get(2)));
+            cm.setSentAt((LocalDateTime) r.get(3));
+            cm.setRead(Boolean.TRUE.equals(r.get(4)));
+        });
     }
 
     /** Moves the id sequence that feeds {@code table} past {@code maxId}. */
@@ -296,6 +346,8 @@ final class Mapping {
             case "order_items" -> s.orderItemIds().advancePast(maxId);
             case "deliveries" -> s.deliveries().advanceIdsPast(maxId);
             case "restock_transactions" -> s.restocks().advanceIdsPast(maxId);
+            case "supplier_expenses" -> s.supplierExpenses().advanceIdsPast(maxId);
+            case "chat_messages" -> s.chatMessages().advanceIdsPast(maxId);
             default -> {
                 // role tables share users' ids; delivery_settings is a single row
             }
@@ -325,9 +377,21 @@ final class Mapping {
             }
             u.setFullName(str(shared.get(1)));
             u.setEmail(str(shared.get(2)));
-            u.restoreCredentials((String) shared.get(3), (String) shared.get(4));
+            u.setGmailAddress(str(shared.get(3)));
+            u.restoreCredentials((String) shared.get(4), (String) shared.get(5));
             fill.accept(u, r);
         });
+    }
+
+    private static User findUser(DataStore store, Object id, String what) {
+        if (id == null) {
+            throw new IllegalStateException("a " + what + " reference is empty");
+        }
+        User u = store.findUserById((Integer) id);
+        if (u == null) {
+            throw new IllegalStateException(what + " user #" + id + " is referenced but missing");
+        }
+        return u;
     }
 
     private static <T extends com.javarice.gwds.model.Identifiable> T find(Repository<T> repo, Object id, String what) {

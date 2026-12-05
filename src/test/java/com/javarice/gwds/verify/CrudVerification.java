@@ -52,6 +52,8 @@ public final class CrudVerification {
         section("Restocks", CrudVerification::restocks);
         section("Sign-in", CrudVerification::signIn);
         section("Roles and permissions", CrudVerification::roles);
+        section("Handoff RBAC & new features", CrudVerification::handoffFeatures);
+        section("Role-scoped chat", CrudVerification::roleScopedChat);
         System.out.println();
         System.out.println("SERVICE C.R.U.D. VERIFICATION: " + passed + " passed, " + FAILURES.size() + " failed");
         for (String f : FAILURES) {
@@ -430,8 +432,8 @@ public final class CrudVerification {
         upd.setStockQuantity(70);
         s.products.update(p.getId(), upd);
         check(p.getRetailPrice() == 1550 && p.getStockQuantity() == 70, "update changes price and stock availability");
-        s.products.updatePricing(p.getId(), 1600, 1450, 12, 4, s.administrators.currentAdministrator());
-        check(p.getWholesaleMinQty() == 12 && p.getMemberDiscountPercent() == 4, "pricing tier update stored");
+        s.products.updatePricing(p.getId(), 1600, 1450, 12, 4, p.getSupplier());
+        check(p.getWholesaleMinQty() == 12 && p.getMemberDiscountPercent() == 4, "supplier pricing tier update stored");
         // pricing rules
         check(p.calculateUnitPrice(11, false) == 1600, "below threshold uses retail price");
         check(p.calculateUnitPrice(12, false) == 1450, "at threshold uses wholesale price");
@@ -632,5 +634,199 @@ public final class CrudVerification {
         RestockTransaction seeded = s.restocks.findAll().stream().filter(x -> x.getProduct() == dinorado).findFirst().orElseThrow();
         dinorado.setStockQuantity(10);
         rejects(() -> s.restocks.delete(seeded.getId()), "cannot delete", "delete blocked when restocked units were sold");
+    }
+
+    private static void handoffFeatures() throws Exception {
+        Services s = Services.withSampleData();
+
+        // 1. Strict RBAC: Admin blocked from product & restock management
+        s.auth.signIn("admin", "admin123");
+        Supplier atlas = supplier(s, "Atlas Milling");
+        Product adminAttempt = newProduct(s, "Admin Illegal Rice", 1500, 1400, 10);
+        rejects(() -> s.products.create(adminAttempt), "administrators cannot", "Admin blocked from creating products");
+        Product dinorado = product(s, "Dinorado Rice");
+        rejects(() -> s.products.update(dinorado.getId(), adminAttempt), "administrators cannot", "Admin blocked from updating products");
+        rejects(() -> s.products.delete(dinorado.getId()), "administrators cannot", "Admin blocked from deleting products");
+        RestockTransaction adminRestock = new RestockTransaction();
+        adminRestock.setProduct(dinorado);
+        adminRestock.setQuantityAdded(5);
+        adminRestock.setUnitCost(1000);
+        rejects(() -> s.restocks.create(adminRestock), "administrators cannot", "Admin blocked from recording restocks");
+        s.auth.signOut();
+
+        // 2. Role-specific signup & optional Gmail linking
+        Customer badGmail = newCustomer(s, "Bad Gmail", "bad.gmail@shop.ph");
+        badGmail.setStoreName("Bad Store");
+        badGmail.setGmailAddress("not@yahoo.com");
+        rejects(() -> s.auth.registerClient(badGmail, "badgmail", "secret123"), "@gmail.com", "non-Gmail rejected in gmailAddress");
+
+        Customer newClient = newCustomer(s, "Signup Client", "signup.client@shop.ph");
+        newClient.setStoreName("Signup Sari-Sari");
+        newClient.setMembershipTier(com.javarice.gwds.model.MembershipTier.GOLD);
+        newClient.setGmailAddress("Signup.Client@gmail.com");
+        Customer regClient = s.auth.registerClient(newClient, "signupclient", "secret123");
+        check("Signup Sari-Sari".equals(regClient.getStoreName())
+                && regClient.getMembershipTier() == com.javarice.gwds.model.MembershipTier.GOLD
+                && "signup.client@gmail.com".equals(regClient.getGmailAddress()),
+                "Client signup saves storeName, membershipTier, and normalized gmailAddress");
+
+        Supplier newSup = newSupplier("Signup Wholesale Co", "signup.sup@wholesale.ph");
+        newSup.setBusinessPermitTin("TIN-987-654-321");
+        newSup.setWarehouseAddress("Mandaue Warehouse Hub");
+        newSup.setGmailAddress("sup.hub@gmail.com");
+        Supplier regSup = s.auth.registerSupplier(newSup, "signupsup", "secret123");
+        check("TIN-987-654-321".equals(regSup.getBusinessPermitTin())
+                && "Mandaue Warehouse Hub".equals(regSup.getWarehouseAddress())
+                && "sup.hub@gmail.com".equals(regSup.getGmailAddress()),
+                "Supplier signup saves companyName, businessPermitTin, warehouseAddress, and gmailAddress");
+
+        Rider newRider = new Rider();
+        newRider.setFullName("Signup Rider");
+        newRider.setEmail("signup.rider@grovia.ph");
+        newRider.setContactNumber("09171239999");
+        newRider.setVehicleType("Van");
+        newRider.setPlateNumber("CEB-9999");
+        Rider regRider = s.auth.registerRider(newRider, "signuprider", "secret123");
+        check("Van".equals(regRider.getVehicleType()) && "CEB-9999".equals(regRider.getPlateNumber())
+                && regRider.getStatus() == com.javarice.gwds.model.RiderStatus.ACTIVE,
+                "Rider signup saves vehicleType, plateNumber, and starts ACTIVE");
+
+        // 3. Supplier exclusive product CRUD, register/deregister, financials, Direct Purchase, Rider assignment
+        s.auth.signIn("supplier", "supplier123");
+        Supplier ongkin = (Supplier) s.auth.signedIn();
+        Product createdBySup = s.products.supplierCreate(ongkin, newProduct(s, "Supplier Exclusive Sugar", 120, 100, 10));
+        check(createdBySup.getSupplier() == ongkin && createdBySup.isRegistered(), "Supplier creates and registers product");
+        s.products.supplierSetRegistered(ongkin, createdBySup.getId(), false);
+        check(!s.products.findOrderable().contains(createdBySup), "Deregistered item hidden from findOrderable()");
+        s.products.supplierSetRegistered(ongkin, createdBySup.getId(), true);
+        check(s.products.findOrderable().contains(createdBySup), "Re-registered item appears in findOrderable()");
+        s.products.supplierDelete(ongkin, createdBySup.getId());
+        check(s.products.findById(createdBySup.getId()).isEmpty(), "Supplier deletes unused product");
+
+        // Supplier Financial Dashboard (Revenue - Expenses = Net Income)
+        com.javarice.gwds.model.SupplierExpense exp = new com.javarice.gwds.model.SupplierExpense();
+        exp.setCategory("Packaging");
+        exp.setDescription("Sacks and tape");
+        exp.setAmount(500.00);
+        exp.setExpenseDate(LocalDate.now());
+        s.expenses.create(ongkin, exp);
+        var finMonth = s.expenses.financialSummary(ongkin, com.javarice.gwds.service.SupplierExpenseService.Period.MONTH, LocalDate.now());
+        check(finMonth.operationalExpenses() >= 500.00
+                && Math.abs(finMonth.netIncome() - (finMonth.grossRevenue() - finMonth.totalExpenses())) < 0.01,
+                "Supplier Financial Dashboard computes Revenue, Expenses, and Net Income");
+
+        // Direct Purchase + Supplier -> Rider assignment
+        Product flour = product(s, "All-Purpose Flour");
+        OrderDraft dpDraft = draft(regClient, FulfillmentType.DELIVERY, area(s, "Guadalupe"));
+        dpDraft.addLine(flour, 2);
+        Order dpOrder = s.orders.placeForClient(regClient, dpDraft);
+        s.orders.markDirectPurchase(ongkin, dpOrder.getId());
+        check(dpOrder.getStatus() == OrderStatus.DIRECT_PURCHASE && dpOrder.getFulfillment() == FulfillmentType.PICKUP
+                && dpOrder.getDelivery() == null, "Direct Purchase sets status without requiring a rider");
+        s.orders.completeDirectPurchase(ongkin, dpOrder.getId());
+        check(dpOrder.getStatus() == OrderStatus.COMPLETED, "Direct Purchase completes cleanly");
+
+        OrderDraft delDraft = draft(regClient, FulfillmentType.DELIVERY, area(s, "Guadalupe"));
+        delDraft.addLine(flour, 2);
+        Order delOrder = s.orders.placeForClient(regClient, delDraft);
+        Rider juan = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Juan")).findFirst().orElseThrow();
+        rejects(() -> s.deliveries.assignRider(ongkin, delOrder.getDelivery().getId(), juan), "inactive",
+                "Supplier cannot assign an inactive rider on Sick Leave");
+        s.deliveries.assignRider(ongkin, delOrder.getDelivery().getId(), regRider);
+        check(delOrder.getDelivery().getRider() == regRider, "Supplier -> Rider assignment assigns active rider");
+
+        // 4. Rider status dropdown + statusUpdatedAt
+        rejects(() -> s.riders.updateStatus(regRider, com.javarice.gwds.model.RiderStatus.OFF_DUTY), "unfinished deliveries",
+                "Rider with open delivery blocked from going Off-Duty");
+        Rider rico = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Rico Ybañez")).findFirst().orElseThrow();
+        java.time.LocalDateTime ricoBefore = rico.getStatusUpdatedAt();
+        Thread.sleep(15);
+        s.riders.updateStatus(rico, com.javarice.gwds.model.RiderStatus.LEAVE);
+        check(rico.getStatus() == com.javarice.gwds.model.RiderStatus.LEAVE
+                && !rico.getStatusUpdatedAt().isBefore(ricoBefore),
+                "Rider status dropdown updates status and statusUpdatedAt");
+
+        // 5. Client consecutiveCancellations tracking + Admin warning notice
+        int startCancels = regClient.getConsecutiveCancellations();
+        for (int i = 0; i < 3; i++) {
+            OrderDraft cd = draft(regClient, FulfillmentType.PICKUP, null);
+            cd.addLine(flour, 1);
+            Order co = s.orders.placeForClient(regClient, cd);
+            s.orders.cancelOwn(regClient, co.getId());
+        }
+        check(regClient.getConsecutiveCancellations() == startCancels + 3 && regClient.isFlaggedForCancellations(),
+                "3 consecutive cancellations increment counter and flag client");
+        check(s.customers.flaggedForCancellations().contains(regClient), "Admin flaggedForCancellations() includes abusive client");
+        Administrator admin = s.administrators.currentAdministrator();
+        s.customers.sendWarningNotice(regClient.getId(), admin, "Please avoid cancelling orders repeatedly.");
+        check("Please avoid cancelling orders repeatedly.".equals(regClient.getWarningNotice())
+                && regClient.getWarningSentAt() != null, "Admin warning notice saved on flagged client");
+
+        // Reset consecutiveCancellations to 0 on completed order
+        OrderDraft resetDraft = draft(regClient, FulfillmentType.PICKUP, null);
+        resetDraft.addLine(flour, 1);
+        Order resetOrder = s.orders.placeForClient(regClient, resetDraft);
+        s.orders.markDirectPurchase(ongkin, resetOrder.getId());
+        s.orders.completeDirectPurchase(ongkin, resetOrder.getId());
+        check(regClient.getConsecutiveCancellations() == 0, "Completed order resets consecutiveCancellations to 0");
+    }
+
+    private static void roleScopedChat() throws Exception {
+        Services s = Services.withSampleData();
+        Administrator admin = s.administrators.findAll().get(0);
+        Supplier supplier = supplier(s, "Ong Kin King Baking and Kitchen Depot");
+        Supplier otherSupplier = supplier(s, "Atlas Milling");
+        Customer client = customer(s, "Philippe Polancos");
+        Customer otherClient = customer(s, "Jenny Uy");
+        Rider rider = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Ben Tumulak")).findFirst().orElseThrow();
+        Rider otherRider = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Jun Alcover")).findFirst().orElseThrow();
+
+        // Allowed pairs
+        var mSupAdmin = s.chat.send(supplier, admin, "Issue with rice delivery truck delay.");
+        check(mSupAdmin.getId() > 0 && s.chat.conversation(admin, supplier).stream().anyMatch(m -> m.getId() == mSupAdmin.getId()),
+                "Chat: Supplier <-> Admin message sent and visible to Admin");
+        check(s.chat.unreadCount(admin, supplier) >= 1, "Chat: unread count increments for recipient");
+        s.chat.markConversationRead(admin, supplier);
+        check(s.chat.unreadCount(admin, supplier) == 0, "Chat: markConversationRead clears unread count");
+
+        var mSupClient = s.chat.send(supplier, client, "Your baking flour batch is packed.");
+        check(s.chat.conversation(client, supplier).stream().anyMatch(m -> m.getId() == mSupClient.getId()),
+                "Chat: Supplier <-> Client message sent and visible to Client");
+
+        var mSupRider = s.chat.send(supplier, rider, "Bay 2 pickup ready.");
+        check(s.chat.conversation(rider, supplier).stream().anyMatch(m -> m.getId() == mSupRider.getId()),
+                "Chat: Supplier <-> Rider message sent and visible to Rider");
+
+        var mClientRider = s.chat.send(client, rider, "Please call upon gate arrival.");
+        check(s.chat.conversation(rider, client).stream().anyMatch(m -> m.getId() == mClientRider.getId()),
+                "Chat: Client <-> Rider message sent and visible to Rider");
+
+        // Disallowed pairs rejected
+        rejects(() -> s.chat.send(client, admin, "Hello admin"), "cannot message",
+                "Chat: Client -> Admin blocked");
+        rejects(() -> s.chat.send(admin, client, "Hello client"), "cannot message",
+                "Chat: Admin -> Client blocked");
+        rejects(() -> s.chat.send(rider, admin, "Hello admin"), "cannot message",
+                "Chat: Rider -> Admin blocked");
+        rejects(() -> s.chat.send(admin, rider, "Hello rider"), "cannot message",
+                "Chat: Admin -> Rider blocked");
+        rejects(() -> s.chat.send(supplier, otherSupplier, "Hello peer"), "cannot message",
+                "Chat: Supplier -> Supplier blocked");
+        rejects(() -> s.chat.send(client, otherClient, "Hello peer"), "cannot message",
+                "Chat: Client -> Client blocked");
+        rejects(() -> s.chat.send(rider, otherRider, "Hello peer"), "cannot message",
+                "Chat: Rider -> Rider blocked");
+        rejects(() -> s.chat.send(supplier, admin, "   "), "required",
+                "Chat: blank message rejected");
+
+        // Contact scoping check
+        check(s.chat.contactsFor(admin).stream().allMatch(u -> u instanceof Supplier),
+                "Chat: Admin contacts contain Suppliers only");
+        check(s.chat.contactsFor(client).stream().allMatch(u -> u instanceof Supplier || u instanceof Rider),
+                "Chat: Client contacts contain Suppliers and Riders only");
+        check(s.chat.contactsFor(rider).stream().allMatch(u -> u instanceof Supplier || u instanceof Customer),
+                "Chat: Rider contacts contain Suppliers and Clients only");
+        check(s.chat.contactsFor(supplier).stream().allMatch(u -> u instanceof Administrator || u instanceof Customer || u instanceof Rider),
+                "Chat: Supplier contacts contain Administrators, Clients, and Riders only");
     }
 }

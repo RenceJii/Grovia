@@ -197,6 +197,11 @@ public final class Glyphs implements Icon {
                 g2.draw(path(8, 6, 8, 9.5));
                 g2.fill(new Ellipse2D.Float(7.2f, 11, 1.6f, 1.6f));
                 break;
+            case "chat":
+                g2.draw(path(2.5, 2.5, 13.5, 2.5, 13.5, 11, 6.5, 11, 3.2, 13.8, 3.8, 11, 2.5, 11, 2.5, 2.5));
+                g2.draw(path(5.2, 5.8, 10.8, 5.8));
+                g2.draw(path(5.2, 8.2, 9.0, 8.2));
+                break;
             default:
                 g2.draw(new Ellipse2D.Float(2, 2, 12, 12));
         }

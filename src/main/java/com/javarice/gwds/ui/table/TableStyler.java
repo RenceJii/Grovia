@@ -29,9 +29,9 @@ import javax.swing.table.TableColumn;
  */
 public final class TableStyler {
 
-    private static final Color STRIPE = com.javarice.gwds.ui.theme.ThemePalette.ALABASTER;
+    private static final Color STRIPE = com.javarice.gwds.ui.theme.ThemePalette.STONE;
     private static final Color SELECTED = Theme.ACCENT_TINT;
-    private static final Color HOVER = com.javarice.gwds.ui.theme.ThemePalette.COOL_SLATE;
+    private static final Color HOVER = com.javarice.gwds.ui.theme.ThemePalette.WARM_SLATE;
     /** Record codes such as ORD-50012, RST-90001 or plain numeric IDs: shown in mono. */
     private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("([A-Z]{2,4}-)?[0-9]+");
 
@@ -39,7 +39,7 @@ public final class TableStyler {
     }
 
     public static <T> void apply(JTable table, List<Column<T>> columns) {
-        table.setRowHeight(36);
+        table.setRowHeight(38);
         table.setShowGrid(false);
         table.setIntercellSpacing(new Dimension(0, 0));
         table.setFillsViewportHeight(true);
@@ -116,7 +116,9 @@ public final class TableStyler {
             int style = column == 0 ? Font.BOLD : Font.PLAIN;
             boolean mono = numeric || code;
             setFont(mono ? Theme.mono(style, 13) : Theme.font(style, 13));
-            setBorder(new EmptyBorder(mono ? monoShift(table, style) : 0, 14, 0, 14));
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIRLINE),
+                    new EmptyBorder(mono ? monoShift(table, style) : 0, 14, 0, 14)));
             setToolTipText(getText().length() > 24 ? getText() : null);
             return this;
         }
@@ -147,7 +149,7 @@ public final class TableStyler {
             setIcon(value instanceof javax.swing.Icon ? (javax.swing.Icon) value : null);
             setHorizontalAlignment(SwingConstants.CENTER);
             setBackground(rowColor(table, row, isSelected));
-            setBorder(new EmptyBorder(0, 0, 0, 0));
+            setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIRLINE));
             return this;
         }
     }
@@ -161,6 +163,7 @@ public final class TableStyler {
                                                        boolean hasFocus, int row, int column) {
             pill.setText(value == null ? "" : value.toString());
             pill.setRowBackground(rowColor(table, row, isSelected));
+            pill.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIRLINE));
             return pill;
         }
     }

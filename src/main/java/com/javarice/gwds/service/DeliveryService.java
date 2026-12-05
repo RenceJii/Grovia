@@ -1,14 +1,17 @@
 package com.javarice.gwds.service;
 
 import com.javarice.gwds.data.DataStore;
+import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliverySettings;
 import com.javarice.gwds.model.DeliveryStatus;
 import com.javarice.gwds.model.FulfillmentType;
 import com.javarice.gwds.model.Order;
+import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Rider;
 import com.javarice.gwds.model.ServiceArea;
+import com.javarice.gwds.model.Supplier;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -32,12 +35,23 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
     // ------------------------------------------------------------------ quoting / validation
 
     public DeliveryQuote quote(ServiceArea area, boolean member) {
+        return quote(area, member, 0.0);
+    }
+
+    public DeliveryQuote quote(ServiceArea area, Customer customer) {
+        boolean member = customer != null && customer.isMember();
+        double extra = member && customer.getMembershipTier() != null
+                ? customer.getMembershipTier().getExtraDeliveryDiscountPercent() : 0.0;
+        return quote(area, member, extra);
+    }
+
+    public DeliveryQuote quote(ServiceArea area, boolean member, double extraTierDiscountPercent) {
         if (area == null) {
             return new DeliveryQuote(false, "Select a barangay to compute the delivery fee.", 0, 0, 0, 0);
         }
         Delivery probe = new Delivery();
         probe.setServiceArea(area);
-        double fee = probe.computeDeliveryFee(settings(), member);
+        double fee = probe.computeDeliveryFee(settings(), member, extraTierDiscountPercent);
         boolean within = probe.isWithinCebuCity(settings().getMaxDistanceKm());
         String msg;
         if (!area.isActive()) {
@@ -73,7 +87,9 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
         d.setServiceArea(area);
         d.setAddress(address.trim());
         d.setStatus(DeliveryStatus.PENDING);
-        d.computeDeliveryFee(settings(), order.getCustomer().isMember());
+        double extraTier = order.getCustomer().getMembershipTier() == null ? 0.0
+                : order.getCustomer().getMembershipTier().getExtraDeliveryDiscountPercent();
+        d.computeDeliveryFee(settings(), order.getCustomer().isMember(), extraTier);
         store.deliveries().insert(d);
         order.setDelivery(d);
         order.setFulfillment(FulfillmentType.DELIVERY);
@@ -87,7 +103,9 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
     }
 
     void recomputeFee(Delivery d) {
-        d.computeDeliveryFee(settings(), d.getOrder().getCustomer().isMember());
+        double extraTier = d.getOrder().getCustomer().getMembershipTier() == null ? 0.0
+                : d.getOrder().getCustomer().getMembershipTier().getExtraDeliveryDiscountPercent();
+        d.computeDeliveryFee(settings(), d.getOrder().getCustomer().isMember(), extraTier);
         d.setLastUpdated(LocalDateTime.now());
     }
 
@@ -296,6 +314,30 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
             DeliveryDraft draft = DeliveryDraft.from(d);
             draft.setStatus(target);
             return update(deliveryId, draft); // same rules and order sync as the admin's edit
+        });
+    }
+
+    /** Supplier: assigns an active rider to a delivery whose order contains this supplier's products. */
+    public Delivery assignRider(Supplier supplier, int deliveryId, Rider rider) throws ValidationException {
+        return Tx.run(store, () -> {
+            Delivery d = require(deliveryId);
+            Validators.require(supplier != null, "Sign in as a supplier to assign a rider.");
+            boolean hasSupplierProduct = false;
+            for (OrderItem it : d.getOrder().getItems()) {
+                if (it.getProduct() != null && it.getProduct().getSupplier() == supplier) {
+                    hasSupplierProduct = true;
+                    break;
+                }
+            }
+            Validators.require(hasSupplierProduct, d.getOrder().getCode() + " has none of your products.");
+            Validators.require(d.getStatus() == DeliveryStatus.PENDING,
+                    d.getCode() + " is " + d.getStatus() + "; riders can only be assigned while Pending Dispatch.");
+            Rider chosen = Validators.requireSelected(rider, "an active rider");
+            checkRider(chosen);
+            d.setRider(chosen);
+            d.setDispatchDetails(chosen.dispatchLabel());
+            d.setLastUpdated(LocalDateTime.now());
+            return d;
         });
     }
 

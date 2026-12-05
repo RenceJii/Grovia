@@ -1,60 +1,62 @@
 package com.javarice.gwds.ui;
 
 import com.javarice.gwds.model.User;
-import com.javarice.gwds.model.Delivery;
-import com.javarice.gwds.model.DeliveryStatus;
-import com.javarice.gwds.model.Order;
-import com.javarice.gwds.model.OrderItem;
-import com.javarice.gwds.model.OrderStatus;
-import com.javarice.gwds.model.Product;
 import com.javarice.gwds.service.AuthService;
 import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
 import com.javarice.gwds.ui.components.Brand;
 import com.javarice.gwds.ui.components.FullScreen;
-import com.javarice.gwds.ui.login.ShowcaseData;
 import com.javarice.gwds.ui.login.ShowcasePanel;
 import com.javarice.gwds.ui.login.SignInForm;
+import com.javarice.gwds.ui.login.SignUpForm;
+import com.javarice.gwds.ui.theme.Theme;
+import java.awt.AlphaComposite;
+import java.awt.CardLayout;
 import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Toolkit;
-import java.time.LocalDate;
-import java.time.format.TextStyle;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
+import javax.swing.JLayer;
 import javax.swing.JPanel;
+import javax.swing.Timer;
+import javax.swing.plaf.LayerUI;
 
 /**
- * Sign-in window and its controller: a 55 / 45 split of {@link ShowcasePanel} (live metrics on
- * Deep Slate Navy) and {@link SignInForm} (credentials on white). Signing in goes through
- * {@link AuthService}; the demo account is admin / admin123.
+ * Sign-in window and its controller: a 55 / 45 split of {@link ShowcasePanel} (minimal brand
+ * canvas on Deep Slate Navy with ambient radial glow) and {@link SignInForm} / {@link SignUpForm}
+ * (credentials on white with smooth entrance motion). Signing in goes through {@link AuthService}.
  */
 public class LoginFrame extends JFrame {
 
     private final Services services;
     private final Consumer<User> onSignedIn;
-    private final SignInForm form = new SignInForm(new String[][]{
-        {"Admin", AuthService.DEMO_USERNAME, AuthService.DEMO_PASSWORD},
-        {"Client", AuthService.DEMO_CLIENT, AuthService.DEMO_CLIENT_PASSWORD},
-        {"Supplier", AuthService.DEMO_SUPPLIER, AuthService.DEMO_SUPPLIER_PASSWORD},
-        {"Rider", AuthService.DEMO_RIDER, AuthService.DEMO_RIDER_PASSWORD}});
+    private final ShowcasePanel showcase = new ShowcasePanel();
+    private final SignInForm form = new SignInForm();
+    private final SignUpForm signUpForm;
+    private final CardLayout authCards = new CardLayout();
+    private final JPanel authPanel = new JPanel(authCards);
+    private final EntranceLayerUI entrance = new EntranceLayerUI();
 
     public LoginFrame(Services services, Consumer<User> onSignedIn) {
         super("Sign in to Grovia");
         this.services = services;
         this.onSignedIn = onSignedIn;
-        form.setFootnote(services.savesToDatabase()
-                ? "Records are saved in the MySQL database."
-                : "Demo mode: sample data in memory. Changes are lost when Grovia closes.");
+        this.signUpForm = new SignUpForm(services);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setIconImages(Brand.windowIcons());
         setMinimumSize(new Dimension(1040, 700));
         setSize(1200, 760);
         setLocationRelativeTo(null);
+
+        authPanel.setBackground(new java.awt.Color(0xFAF9F6));
+        authPanel.add(form, "signin");
+        authPanel.add(signUpForm, "signup");
+        JLayer<JComponent> authLayer = new JLayer<>(authPanel, entrance);
 
         JPanel root = new JPanel(new GridBagLayout());
         GridBagConstraints c = new GridBagConstraints();
@@ -62,10 +64,10 @@ public class LoginFrame extends JFrame {
         c.weighty = 1;
         c.gridx = 0;
         c.weightx = 0.55;
-        root.add(new ShowcasePanel(showcaseData()), c);
+        root.add(showcase, c);
         c.gridx = 1;
         c.weightx = 0.45;
-        root.add(form, c);
+        root.add(authLayer, c);
         // equal preferred widths so GridBagLayout splits purely by weight (55 / 45)
         for (java.awt.Component part : root.getComponents()) {
             part.setPreferredSize(new Dimension(10, 10));
@@ -73,14 +75,43 @@ public class LoginFrame extends JFrame {
         setContentPane(root);
 
         form.submitButton().addActionListener(e -> attempt());
+        form.createAccountButton().addActionListener(e -> {
+            form.clearError();
+            authCards.show(authPanel, "signup");
+            getRootPane().setDefaultButton(signUpForm.submitButton());
+        });
+        signUpForm.backButton().addActionListener(e -> {
+            signUpForm.clearError();
+            authCards.show(authPanel, "signin");
+            getRootPane().setDefaultButton(form.submitButton());
+            form.focusFirst();
+        });
+        signUpForm.submitButton().addActionListener(e -> attemptSignUp());
         getRootPane().setDefaultButton(form.submitButton());
         FullScreen.install(this);
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowOpened(java.awt.event.WindowEvent e) {
+                entrance.play();
                 form.focusFirst();
             }
+
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                stopAnimations();
+            }
         });
+    }
+
+    @Override
+    public void dispose() {
+        stopAnimations();
+        super.dispose();
+    }
+
+    private void stopAnimations() {
+        showcase.stopAnimation();
+        entrance.stop();
     }
 
     private void attempt() {
@@ -95,47 +126,94 @@ public class LoginFrame extends JFrame {
         }
     }
 
+    private void attemptSignUp() {
+        try {
+            String role = signUpForm.selectedRole();
+            String uname = signUpForm.username();
+            String pwd = signUpForm.password();
+            if (SignUpForm.ROLE_CLIENT.equals(role)) {
+                services.auth.registerClient(signUpForm.toClientDraft(), uname, pwd);
+            } else if (SignUpForm.ROLE_SUPPLIER.equals(role)) {
+                services.auth.registerSupplier(signUpForm.toSupplierDraft(), uname, pwd);
+            } else {
+                services.auth.registerRider(signUpForm.toRiderDraft(), uname, pwd);
+            }
+            User signedIn = services.auth.signIn(uname, pwd);
+            signUpForm.clearError();
+            dispose();
+            onSignedIn.accept(signedIn);
+        } catch (ValidationException ex) {
+            signUpForm.showError(ex.getMessage());
+            Toolkit.getDefaultToolkit().beep();
+        }
+    }
+
     /** Text shown in the error line after a failed sign-in (used by the automated UI test). */
     public String getErrorText() {
         return form.errorText();
     }
 
-    /** Live metrics from the in-memory data; the built-in sample when there is none. */
-    private ShowcaseData showcaseData() {
-        List<Product> products = services.products.findAll();
-        if (products.isEmpty()) {
-            return ShowcaseData.sample();
-        }
-        int active = (int) products.stream().filter(p -> p.getStockQuantity() > 0).count();
+    /** Smooth 220 ms ease-out fade-in (alpha 0 -> 1) and upward slide (14 px -> 0 px) at 60 fps. */
+    private static final class EntranceLayerUI extends LayerUI<JComponent> {
+        private static final long DURATION_MS = 220L;
+        private static final int SLIDE_PX = 14;
 
-        String code = "No dispatch yet";
-        String place = "Deliveries appear here";
-        String status = "Pending";
-        // the latest completed drop, or the latest delivery of any status if none is delivered yet
-        List<Delivery> deliveries = services.deliveries.findAll();
-        Delivery latest = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.DELIVERED)
-                .max(Comparator.comparing(Delivery::getLastUpdated))
-                .orElse(deliveries.stream().max(Comparator.comparing(Delivery::getLastUpdated)).orElse(null));
-        if (latest != null && latest.getOrder() != null) {
-            code = latest.getOrder().getCode();
-            place = latest.getBarangay();
-            status = latest.getStatus().toString();
+        private JComponent layer;
+        private long startTime;
+        private float progress = 1f;
+        private final Timer timer = new Timer(16, e -> step());
+
+        EntranceLayerUI() {
+            timer.setCoalesce(true);
         }
 
-        int[] units = new int[7];
-        String[] days = new String[7];
-        List<Order> orders = services.orders.findAll();
-        for (int i = 0; i < 7; i++) {
-            LocalDate day = LocalDate.now().minusDays(6 - i);
-            days[i] = day.getDayOfWeek().getDisplayName(TextStyle.NARROW, Locale.ENGLISH);
-            for (Order o : orders) {
-                if (o.getStatus() != OrderStatus.CANCELLED && o.getOrderDate().toLocalDate().equals(day)) {
-                    for (OrderItem it : o.getItems()) {
-                        units[i] += it.getQuantity();
-                    }
-                }
+        @Override
+        public void installUI(JComponent c) {
+            super.installUI(c);
+            layer = c;
+        }
+
+        void play() {
+            progress = 0f;
+            startTime = System.currentTimeMillis();
+            timer.restart();
+            if (layer != null) {
+                layer.repaint();
             }
         }
-        return new ShowcaseData(code, place, status, active, products.size(), units, days);
+
+        void stop() {
+            timer.stop();
+        }
+
+        private void step() {
+            long elapsed = System.currentTimeMillis() - startTime;
+            float t = Math.min(1f, elapsed / (float) DURATION_MS);
+            progress = 1f - (float) Math.pow(1f - t, 3); // cubic ease-out
+            if (t >= 1f) {
+                progress = 1f;
+                timer.stop();
+            }
+            if (layer != null) {
+                layer.repaint();
+            }
+        }
+
+        @Override
+        public void paint(Graphics g, JComponent c) {
+            if (progress >= 1f) {
+                super.paint(g, c);
+                return;
+            }
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setColor(new java.awt.Color(0xFAF9F6));
+            g2.fillRect(0, 0, c.getWidth(), c.getHeight());
+            float alpha = Math.max(0f, Math.min(1f, progress));
+            int dy = Math.round(SLIDE_PX * (1f - progress));
+            g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            g2.translate(0, dy);
+            super.paint(g2, c);
+            g2.dispose();
+        }
     }
 }

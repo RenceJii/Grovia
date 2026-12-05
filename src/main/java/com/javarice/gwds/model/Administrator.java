@@ -35,15 +35,6 @@ public class Administrator extends User {
         supplier.setVerified(true);
     }
 
-    /** Configures the wholesale pricing tier and member discount of a product. */
-    public void setPricingTier(Product product, double retailPrice, double wholesalePrice,
-                               int wholesaleMinQty, double memberDiscountPercent) {
-        product.setRetailPrice(retailPrice);
-        product.setWholesalePrice(wholesalePrice);
-        product.setWholesaleMinQty(wholesaleMinQty);
-        product.setMemberDiscountPercent(memberDiscountPercent);
-    }
-
     public String getAdminLevel() {
         return adminLevel;
     }

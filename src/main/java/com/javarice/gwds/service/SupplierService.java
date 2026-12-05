@@ -41,10 +41,13 @@ public class SupplierService implements CrudService<Supplier, Supplier> {
             Supplier s = require(id);
             validate(draft, id);
             s.setCompanyName(draft.getCompanyName());
+            s.setBusinessPermitTin(draft.getBusinessPermitTin());
             s.setFullName(draft.getFullName());
             s.setEmail(draft.getEmail());
+            s.setGmailAddress(draft.getGmailAddress());
             s.setContactNumber(draft.getContactNumber());
             s.setAddress(draft.getAddress());
+            s.setWarehouseAddress(draft.getWarehouseAddress());
             s.setCategory(draft.getCategory());
             s.setProductsOffered(draft.getProductsOffered());
             s.setServiceArea(draft.getServiceArea());
@@ -91,6 +94,7 @@ public class SupplierService implements CrudService<Supplier, Supplier> {
     private void validate(Supplier s, int selfId) throws ValidationException {
         Validators.require(s != null, "No supplier data was provided.");
         s.setCompanyName(Validators.requireText(s.getCompanyName(), "Company name", 80));
+        s.setBusinessPermitTin(Validators.optionalText(s.getBusinessPermitTin(), "Business Permit / TIN", 60));
         for (Supplier other : findAll()) {
             Validators.require(other.getId() == selfId || !other.getCompanyName().equalsIgnoreCase(s.getCompanyName()),
                     "A supplier named \"" + s.getCompanyName() + "\" already exists.");
@@ -105,9 +109,11 @@ public class SupplierService implements CrudService<Supplier, Supplier> {
         // e-mail and address are optional: the Cebu supplier list only gives phone numbers
         String email = Validators.optionalText(s.getEmail(), "E-mail address", 80);
         s.setEmail(email.isEmpty() ? "" : Validators.requireEmail(email));
+        s.setGmailAddress(Validators.optionalGmail(s.getGmailAddress()));
         Validators.require(!store.isEmailTaken(s.getEmail(), selfId),
                 "The e-mail address " + s.getEmail() + " is already registered to another account.");
         s.setAddress(Validators.optionalText(s.getAddress(), "Business address", 150));
+        s.setWarehouseAddress(Validators.optionalText(s.getWarehouseAddress(), "Warehouse address", 150));
         s.setLogo(s.getLogo() == null ? "" : s.getLogo());
     }
 }

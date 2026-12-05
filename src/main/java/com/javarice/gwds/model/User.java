@@ -9,6 +9,8 @@ public abstract class User implements Identifiable {
     private int userId;
     private String fullName = "";
     private String email = "";
+    /** Optional Gmail address linked to this account. */
+    private String gmailAddress = "";
     /** Sign-in name; empty when this user has no login. */
     private String username = "";
     /** SHA-256 of the password; the password itself is never stored. */
@@ -79,5 +81,13 @@ public abstract class User implements Identifiable {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getGmailAddress() {
+        return gmailAddress;
+    }
+
+    public void setGmailAddress(String gmailAddress) {
+        this.gmailAddress = gmailAddress == null ? "" : gmailAddress.trim();
     }
 }

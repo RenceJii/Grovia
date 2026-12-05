@@ -43,12 +43,21 @@ public class OrderService implements CrudService<Order, OrderDraft> {
         OrderItem item = new OrderItem();
         item.setProduct(product);
         item.setQuantity(quantity);
-        item.setAppliedUnitPrice(product.calculateUnitPrice(quantity, member));
+        double unitPrice = product.calculateUnitPrice(quantity, member);
+        double extraTierDisc = member && customer.getMembershipTier() != null
+                ? customer.getMembershipTier().getExtraProductDiscountPercent() : 0.0;
+        if (extraTierDisc > 0) {
+            unitPrice = Math.round(unitPrice * (1.0 - extraTierDisc / 100.0) * 100.0) / 100.0;
+        }
+        item.setAppliedUnitPrice(unitPrice);
         boolean wholesale = product.isWholesaleApplicable(quantity);
         boolean memberDisc = member && product.getMemberDiscountPercent() > 0;
         String label = wholesale ? "Wholesale" : "Retail";
         if (memberDisc) {
             label += " + Member " + trimPercent(product.getMemberDiscountPercent());
+        }
+        if (extraTierDisc > 0) {
+            label += " + " + customer.getMembershipTier() + " " + trimPercent(extraTierDisc);
         }
         item.setPricingLabel(label);
         return item;
@@ -134,6 +143,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
             }
 
             // all checks passed: apply the changes
+            OrderStatus previousStatus = o.getStatus();
             applyStock(oldCommitted, newCommitted);
             if (itemsChanged) {
                 o.setCustomer(d.getCustomer());
@@ -141,6 +151,11 @@ public class OrderService implements CrudService<Order, OrderDraft> {
                 o.setItems(buildItems(d));
             }
             o.setStatus(d.getStatus());
+            if (previousStatus != OrderStatus.CANCELLED && d.getStatus() == OrderStatus.CANCELLED) {
+                o.getCustomer().incrementConsecutiveCancellations();
+            } else if (previousStatus != OrderStatus.COMPLETED && d.getStatus() == OrderStatus.COMPLETED) {
+                o.getCustomer().resetConsecutiveCancellations();
+            }
             o.setFulfillment(d.getFulfillment());
             o.setNotes(d.getNotes().trim());
             if (d.getFulfillment() == FulfillmentType.DELIVERY) {
@@ -171,6 +186,9 @@ public class OrderService implements CrudService<Order, OrderDraft> {
                     break;
                 case PREPARING:
                     next = o.getFulfillment() == FulfillmentType.DELIVERY ? OrderStatus.OUT_FOR_DELIVERY : OrderStatus.COMPLETED;
+                    break;
+                case DIRECT_PURCHASE:
+                    next = OrderStatus.COMPLETED;
                     break;
                 case OUT_FOR_DELIVERY:
                     next = OrderStatus.DELIVERED;
@@ -272,6 +290,39 @@ public class OrderService implements CrudService<Order, OrderDraft> {
             Validators.require(o.getStatus() == OrderStatus.PENDING, o.getCode() + " is " + o.getStatus()
                     + "; only Pending orders can start preparing.");
             return advanceStatus(orderId);
+        });
+    }
+
+    /**
+     * Supplier: marks an order containing their products as Direct Purchase (walk-in / direct pickup
+     * without requiring a rider).
+     */
+    public Order markDirectPurchase(Supplier supplier, int orderId) throws ValidationException {
+        return Tx.run(store, () -> {
+            Order o = require(orderId);
+            Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
+            Validators.require(o.getStatus() == OrderStatus.PENDING || o.getStatus() == OrderStatus.PREPARING,
+                    o.getCode() + " is " + o.getStatus() + "; only Pending or Preparing orders can become Direct Purchase.");
+            Validators.require(o.getDelivery() == null || o.getDelivery().getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,
+                    o.getCode() + " is already out for delivery.");
+            OrderDraft d = OrderDraft.from(o);
+            d.setFulfillment(FulfillmentType.PICKUP);
+            d.setStatus(OrderStatus.DIRECT_PURCHASE);
+            return update(orderId, d);
+        });
+    }
+
+    /** Supplier: completes a Direct Purchase or Pickup order (resets client consecutive cancellations). */
+    public Order completeDirectPurchase(Supplier supplier, int orderId) throws ValidationException {
+        return Tx.run(store, () -> {
+            Order o = require(orderId);
+            Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
+            boolean eligible = o.getStatus() == OrderStatus.DIRECT_PURCHASE
+                    || (o.getStatus() == OrderStatus.PREPARING && o.getFulfillment() == FulfillmentType.PICKUP);
+            Validators.require(eligible, o.getCode() + " must be Direct Purchase or Preparing (Store Pickup) to complete.");
+            OrderDraft d = OrderDraft.from(o);
+            d.setStatus(OrderStatus.COMPLETED);
+            return update(orderId, d);
         });
     }
 

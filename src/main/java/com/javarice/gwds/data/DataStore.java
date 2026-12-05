@@ -1,6 +1,7 @@
 package com.javarice.gwds.data;
 
 import com.javarice.gwds.model.Administrator;
+import com.javarice.gwds.model.ChatMessage;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliverySettings;
@@ -10,6 +11,7 @@ import com.javarice.gwds.model.RestockTransaction;
 import com.javarice.gwds.model.Rider;
 import com.javarice.gwds.model.ServiceArea;
 import com.javarice.gwds.model.Supplier;
+import com.javarice.gwds.model.SupplierExpense;
 import com.javarice.gwds.model.User;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +34,9 @@ public class DataStore {
     private final Repository<Order> orders = new Repository<>(50001);
     private final Repository<Delivery> deliveries = new Repository<>(70001);
     private final Repository<RestockTransaction> restocks = new Repository<>(90001);
+    private final Repository<SupplierExpense> supplierExpenses = new Repository<>(95001);
     private final Repository<ServiceArea> serviceAreas = new Repository<>(1);
+    private final Repository<ChatMessage> chatMessages = new Repository<>(1);
     private final DeliverySettings deliverySettings = new DeliverySettings(50, 12, 20, 20);
     private UnitOfWork unitOfWork = UnitOfWork.NONE;
     private int transactionDepth;
@@ -65,12 +69,20 @@ public class DataStore {
         return restocks;
     }
 
+    public Repository<SupplierExpense> supplierExpenses() {
+        return supplierExpenses;
+    }
+
     public Repository<ServiceArea> serviceAreas() {
         return serviceAreas;
     }
 
     public Repository<Rider> riders() {
         return riders;
+    }
+
+    public Repository<ChatMessage> chatMessages() {
+        return chatMessages;
     }
 
     public DeliverySettings deliverySettings() {
@@ -126,6 +138,15 @@ public class DataStore {
         users.addAll(administrators.findAll());
         users.addAll(riders.findAll());
         return users;
+    }
+
+    public User findUserById(int userId) {
+        for (User u : allUsers()) {
+            if (u.getId() == userId) {
+                return u;
+            }
+        }
+        return null;
     }
 
     /** E-mail addresses must be unique across customers, suppliers, administrators and riders. */

@@ -9,19 +9,40 @@ import com.javarice.gwds.ui.components.AppButton;
 import com.javarice.gwds.ui.components.Dialogs;
 import com.javarice.gwds.ui.table.Column;
 import java.awt.Window;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Rider: My Deliveries. Only deliveries assigned to this rider; the rider moves each one along
- * (Out for Delivery once the supplier has prepared the order, then Delivered or Failed).
+ * Rider: My Deliveries. Only deliveries assigned to this rider; the default view keeps
+ * only active deliveries (Pending Dispatch / Out for Delivery) in the main queue while
+ * Completed History (Delivered / Failed) remains accessible via the filter dropdown.
  */
 public class RiderDeliveryController extends DeliveryController {
 
+    public static final String FILTER_ACTIVE = "Active Deliveries";
+    public static final String FILTER_HISTORY = "Completed History";
+    public static final String FILTER_ALL = "All statuses";
+
     private final Rider rider;
+    private String viewFilter = FILTER_ACTIVE;
+    private Runnable onDeliveriesChanged;
 
     public RiderDeliveryController(Services services, Rider rider) {
         super(services);
         this.rider = rider;
+    }
+
+    public void setViewFilter(String viewFilter) {
+        this.viewFilter = viewFilter == null ? FILTER_ACTIVE : viewFilter;
+    }
+
+    public String getViewFilter() {
+        return viewFilter;
+    }
+
+    /** Optional hook invoked right after Mark Delivered / Mark Failed persists to MySQL. */
+    public void setOnDeliveriesChanged(Runnable onDeliveriesChanged) {
+        this.onDeliveriesChanged = onDeliveriesChanged;
     }
 
     @Override
@@ -31,17 +52,37 @@ public class RiderDeliveryController extends DeliveryController {
 
     @Override
     public String description() {
-        return "Deliveries assigned to you. Take an order out once it is Preparing, then mark it Delivered.";
+        return "Active deliveries assigned to you. Switch the filter to view Completed History.";
     }
 
     @Override
     public String emptyTitle() {
-        return "No deliveries assigned";
+        return "No active deliveries right now";
     }
 
     @Override
     public String emptyHint() {
-        return "Grovia assigns deliveries to you; they appear here.";
+        return "New deliveries assigned to you will appear here. Use Completed History to review past drops.";
+    }
+
+    @Override
+    public List<String> filterOptions() {
+        return List.of(FILTER_ACTIVE, FILTER_HISTORY, FILTER_ALL);
+    }
+
+    @Override
+    public boolean matchesFilter(Delivery d, String option) {
+        if (FILTER_HISTORY.equals(option)) {
+            return isCompletedOrFailed(d);
+        }
+        if (FILTER_ALL.equals(option)) {
+            return true;
+        }
+        return !isCompletedOrFailed(d);
+    }
+
+    private static boolean isCompletedOrFailed(Delivery d) {
+        return d.getStatus() == DeliveryStatus.DELIVERED || d.getStatus() == DeliveryStatus.FAILED;
     }
 
     @Override
@@ -59,7 +100,19 @@ public class RiderDeliveryController extends DeliveryController {
 
     @Override
     public List<Delivery> loadAll() {
-        return services.deliveries.assignedTo(rider);
+        List<Delivery> assigned = services.deliveries.assignedTo(rider);
+        if (FILTER_ALL.equals(viewFilter)) {
+            return assigned;
+        }
+        List<Delivery> filtered = new ArrayList<>();
+        boolean wantHistory = FILTER_HISTORY.equals(viewFilter);
+        for (Delivery d : assigned) {
+            boolean done = isCompletedOrFailed(d);
+            if (wantHistory == done) {
+                filtered.add(d);
+            }
+        }
+        return filtered;
     }
 
     @Override
@@ -100,6 +153,9 @@ public class RiderDeliveryController extends DeliveryController {
                         d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
                         (owner, d) -> {
                             services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.DELIVERED);
+                            if (onDeliveriesChanged != null) {
+                                onDeliveriesChanged.run();
+                            }
                             return d.getCode() + " was delivered.";
                         }),
                 new ExtraAction<>("Mark Failed", AppButton.Variant.DANGER,
@@ -110,6 +166,9 @@ public class RiderDeliveryController extends DeliveryController {
                                 return null;
                             }
                             services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.FAILED);
+                            if (onDeliveriesChanged != null) {
+                                onDeliveriesChanged.run();
+                            }
                             return d.getCode() + " was marked Failed / Returned.";
                         }));
     }

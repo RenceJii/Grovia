@@ -20,7 +20,8 @@ import javax.swing.border.EmptyBorder;
 public class RoundedPanel extends JPanel {
 
     private Color fill;
-    private final Color borderColor;
+    private Color borderColor;
+    private Color accentBarColor;
     private final int arc;
 
     public RoundedPanel(LayoutManager layout, Color fill, Color borderColor, int arc, int padding) {
@@ -42,6 +43,17 @@ public class RoundedPanel extends JPanel {
         repaint();
     }
 
+    public void setBorderColor(Color borderColor) {
+        this.borderColor = borderColor;
+        repaint();
+    }
+
+    /** Optional 3 px top accent strip clipped to this panel's rounded shape. */
+    public void setAccentBar(Color accentBarColor) {
+        this.accentBarColor = accentBarColor;
+        repaint();
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -52,6 +64,13 @@ public class RoundedPanel extends JPanel {
         if (fill != null) {
             g2.setColor(fill);
             g2.fill(shape);
+        }
+        if (accentBarColor != null) {
+            java.awt.Shape oldClip = g2.getClip();
+            g2.clip(shape);
+            g2.setColor(accentBarColor);
+            g2.fillRect(0, 0, getWidth(), 3);
+            g2.setClip(oldClip);
         }
         if (borderColor != null) {
             g2.setColor(borderColor);

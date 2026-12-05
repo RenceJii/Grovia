@@ -1,6 +1,7 @@
 package com.javarice.gwds.model;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * Customer / Buyer (class diagram: Customer extends User).
@@ -12,9 +13,13 @@ public class Customer extends User {
     private String deliveryAddress = "";
     private ServiceArea barangay;
     private MembershipStatus membershipStatus = MembershipStatus.NONE;
+    private MembershipTier membershipTier = MembershipTier.STANDARD;
     private String membershipDocuments = "";
     private String membershipReviewedBy = "";
     private LocalDate registeredOn = LocalDate.now();
+    private int consecutiveCancellations;
+    private String warningNotice = "";
+    private LocalDateTime warningSentAt;
 
     public Customer() {
     }
@@ -51,7 +56,16 @@ public class Customer extends User {
     }
 
     public void setBusinessName(String businessName) {
-        this.businessName = businessName;
+        this.businessName = businessName == null ? "" : businessName;
+    }
+
+    /** Alias for businessName used in Client storefront registration. */
+    public String getStoreName() {
+        return businessName;
+    }
+
+    public void setStoreName(String storeName) {
+        this.businessName = storeName == null ? "" : storeName;
     }
 
     public String getContactNumber() {
@@ -108,6 +122,50 @@ public class Customer extends User {
 
     public void setRegisteredOn(LocalDate registeredOn) {
         this.registeredOn = registeredOn;
+    }
+
+    public MembershipTier getMembershipTier() {
+        return membershipTier;
+    }
+
+    public void setMembershipTier(MembershipTier membershipTier) {
+        this.membershipTier = membershipTier == null ? MembershipTier.STANDARD : membershipTier;
+    }
+
+    public int getConsecutiveCancellations() {
+        return consecutiveCancellations;
+    }
+
+    public void setConsecutiveCancellations(int consecutiveCancellations) {
+        this.consecutiveCancellations = Math.max(0, consecutiveCancellations);
+    }
+
+    public void incrementConsecutiveCancellations() {
+        this.consecutiveCancellations++;
+    }
+
+    public void resetConsecutiveCancellations() {
+        this.consecutiveCancellations = 0;
+    }
+
+    public boolean isFlaggedForCancellations() {
+        return consecutiveCancellations >= 3;
+    }
+
+    public String getWarningNotice() {
+        return warningNotice;
+    }
+
+    public void setWarningNotice(String warningNotice) {
+        this.warningNotice = warningNotice == null ? "" : warningNotice;
+    }
+
+    public LocalDateTime getWarningSentAt() {
+        return warningSentAt;
+    }
+
+    public void setWarningSentAt(LocalDateTime warningSentAt) {
+        this.warningSentAt = warningSentAt;
     }
 
     @Override

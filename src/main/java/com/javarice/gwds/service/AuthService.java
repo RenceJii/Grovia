@@ -1,6 +1,12 @@
 package com.javarice.gwds.service;
 
 import com.javarice.gwds.data.DataStore;
+import com.javarice.gwds.model.Customer;
+import com.javarice.gwds.model.MembershipStatus;
+import com.javarice.gwds.model.MembershipTier;
+import com.javarice.gwds.model.Rider;
+import com.javarice.gwds.model.RiderStatus;
+import com.javarice.gwds.model.Supplier;
 import com.javarice.gwds.model.User;
 
 /**
@@ -30,13 +36,24 @@ public class AuthService {
 
     private final DataStore store;
     private final AdministratorService administrators;
+    private final CustomerService customers;
+    private final SupplierService suppliers;
+    private final RiderService riders;
     private int failures;
     private long lockedUntil;
     private User signedIn;
 
     public AuthService(DataStore store, AdministratorService administrators) {
+        this(store, administrators, new CustomerService(store), new SupplierService(store), new RiderService(store));
+    }
+
+    public AuthService(DataStore store, AdministratorService administrators, CustomerService customers,
+                       SupplierService suppliers, RiderService riders) {
         this.store = store;
         this.administrators = administrators;
+        this.customers = customers;
+        this.suppliers = suppliers;
+        this.riders = riders;
     }
 
     /**
@@ -100,6 +117,80 @@ public class AuthService {
 
     public User signedIn() {
         return signedIn;
+    }
+
+    // ---------------------------------------------------------------- role-specific signup
+
+    /** Registers a new Client (Customer) account with store name, membership tier, and optional Gmail link. */
+    public Customer registerClient(Customer draft, String username, String password) throws ValidationException {
+        return Tx.run(store, () -> {
+            Validators.require(draft != null, "No client registration data was provided.");
+            draft.setStoreName(Validators.requireText(draft.getStoreName(), "Store name", 80));
+            if (draft.getMembershipTier() == null) {
+                draft.setMembershipTier(MembershipTier.STANDARD);
+            }
+            if (draft.getMembershipDocuments() != null && !draft.getMembershipDocuments().isBlank()) {
+                draft.setMembershipStatus(MembershipStatus.PENDING);
+            } else {
+                draft.setMembershipStatus(MembershipStatus.NONE);
+            }
+            prepareCredentials(draft, username, password);
+            return customers.create(draft);
+        });
+    }
+
+    /** Registers a new Supplier account with company name, business permit/TIN, warehouse address, and optional Gmail link. */
+    public Supplier registerSupplier(Supplier draft, String username, String password) throws ValidationException {
+        return Tx.run(store, () -> {
+            Validators.require(draft != null, "No supplier registration data was provided.");
+            draft.setCompanyName(Validators.requireText(draft.getCompanyName(), "Company name", 80));
+            draft.setBusinessPermitTin(Validators.requireText(draft.getBusinessPermitTin(), "Business Permit / TIN", 60));
+            draft.setWarehouseAddress(Validators.requireText(draft.getWarehouseAddress(), "Warehouse address", 150));
+            if (draft.getAddress().isBlank()) {
+                draft.setAddress(draft.getWarehouseAddress());
+            }
+            if (draft.getServiceArea().isBlank()) {
+                draft.setServiceArea("Cebu City");
+            }
+            if (draft.getProductsOffered().isBlank()) {
+                draft.setProductsOffered(draft.getCategory() == null ? "Wholesale grocery goods" : draft.getCategory());
+            }
+            draft.setVerified(false);
+            prepareCredentials(draft, username, password);
+            return suppliers.create(draft);
+        });
+    }
+
+    /** Registers a new Rider account with vehicle type, plate number, and optional Gmail link. */
+    public Rider registerRider(Rider draft, String username, String password) throws ValidationException {
+        return Tx.run(store, () -> {
+            Validators.require(draft != null, "No rider registration data was provided.");
+            draft.setVehicleType(Validators.requireText(draft.getVehicleType(), "Vehicle type", 30));
+            draft.setPlateNumber(Validators.requireText(draft.getPlateNumber(), "Plate number", 30));
+            draft.setStatus(RiderStatus.ACTIVE);
+            prepareCredentials(draft, username, password);
+            return riders.create(draft);
+        });
+    }
+
+    private void prepareCredentials(User user, String username, String password) throws ValidationException {
+        String uname = Validators.requireText(username, "Username", 50);
+        if (uname.length() < 3) {
+            throw new ValidationException("Username must be at least 3 characters.", USERNAME);
+        }
+        if (uname.contains(" ")) {
+            throw new ValidationException("Username cannot contain spaces.", USERNAME);
+        }
+        for (User existing : store.allUsers()) {
+            if (existing.hasUsername(uname)) {
+                throw new ValidationException("Username \"" + uname + "\" is already taken.", USERNAME);
+            }
+        }
+        if (password == null || password.length() < 6) {
+            throw new ValidationException("Password must be at least 6 characters.", PASSWORD);
+        }
+        user.setGmailAddress(Validators.optionalGmail(user.getGmailAddress()));
+        user.setCredentials(uname, password);
     }
 
 }

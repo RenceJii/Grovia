@@ -6,27 +6,52 @@ import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.model.Supplier;
+import com.javarice.gwds.model.User;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 
 /**
  * C.R.U.D. for product listings, stock availability and wholesale pricing tiers.
+ * Product creation, registration, deregistration, and inventory belong exclusively to Suppliers.
  */
 public class ProductService implements CrudService<Product, Product> {
 
     private final DataStore store;
+    private java.util.function.Supplier<User> currentUser = () -> null;
 
     public ProductService(DataStore store) {
         this.store = store;
     }
 
+    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
+        this.currentUser = provider == null ? () -> null : provider;
+    }
+
+    private void requireNotAdmin() throws ValidationException {
+        Validators.require(!(currentUser.get() instanceof Administrator),
+                "Administrators cannot create, register, or manage products. Only Suppliers manage their catalog.");
+    }
+
     @Override
     public Product create(Product draft) throws ValidationException {
         return Tx.run(store, () -> {
+            requireNotAdmin();
             validate(draft, -1);
             draft.getSupplier().addProduct(draft);
             return store.products().insert(draft);
+        });
+    }
+
+    /** Supplier role: creates and registers a new product listing owned by this supplier. */
+    public Product supplierCreate(Supplier supplier, Product draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            requireNotAdmin();
+            Validators.require(supplier != null && store.suppliers().exists(supplier.getId()),
+                    "Sign in as a supplier to add products.");
+            Validators.require(draft != null, "No product data was provided.");
+            draft.setSupplier(supplier);
+            return create(draft);
         });
     }
 
@@ -40,10 +65,10 @@ public class ProductService implements CrudService<Product, Product> {
         return store.products().findById(id);
     }
 
-    /** Products that may be added to an order: from a verified supplier. */
+    /** Products that may be added to an order: registered items from a verified supplier. */
     public List<Product> findOrderable() {
         List<Product> list = findAll();
-        list.removeIf(p -> p.getSupplier() == null || !p.getSupplier().isVerified());
+        list.removeIf(p -> !p.isRegistered() || p.getSupplier() == null || !p.getSupplier().isVerified());
         return list;
     }
 
@@ -58,6 +83,7 @@ public class ProductService implements CrudService<Product, Product> {
     @Override
     public Product update(int id, Product draft) throws ValidationException {
         return Tx.run(store, () -> {
+            requireNotAdmin();
             Product p = require(id);
             validate(draft, id);
             p.setName(draft.getName());
@@ -69,6 +95,7 @@ public class ProductService implements CrudService<Product, Product> {
             p.setWholesaleMinQty(draft.getWholesaleMinQty());
             p.setReorderLevel(draft.getReorderLevel());
             p.setMemberDiscountPercent(draft.getMemberDiscountPercent());
+            p.setRegistered(draft.isRegistered());
             draft.getSupplier().addProduct(p);
             p.getSupplier().updateStock(p, draft.getStockQuantity());
             return p;
@@ -76,13 +103,26 @@ public class ProductService implements CrudService<Product, Product> {
     }
 
     /**
-     * Supplier role: a supplier updates one of its own listings (stock, retail and wholesale price,
-     * description). Wholesale minimum, member discount, category and supplier stay with the
-     * administrator. All the usual listing rules still apply.
+     * Supplier role: a supplier updates one of its own listings (all editable catalog fields).
+     */
+    public Product supplierUpdate(Supplier supplier, int id, Product draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            requireNotAdmin();
+            Product p = require(id);
+            Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
+            Validators.require(draft != null, "No product data was provided.");
+            draft.setSupplier(supplier);
+            return update(id, draft);
+        });
+    }
+
+    /**
+     * Supplier role: a supplier updates stock, prices, and description of one of its own listings.
      */
     public Product supplierUpdate(Supplier supplier, int id, int stock, double retail, double wholesale,
                                   String description) throws ValidationException {
         return Tx.run(store, () -> {
+            requireNotAdmin();
             Product p = require(id);
             Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             Product draft = new Product();
@@ -96,8 +136,31 @@ public class ProductService implements CrudService<Product, Product> {
             draft.setStockQuantity(stock);
             draft.setReorderLevel(p.getReorderLevel());
             draft.setMemberDiscountPercent(p.getMemberDiscountPercent());
+            draft.setRegistered(p.isRegistered());
             draft.setSupplier(p.getSupplier());
             return update(id, draft);
+        });
+    }
+
+    /** Supplier role: registers or deregisters one of this supplier's items. */
+    public Product supplierSetRegistered(Supplier supplier, int id, boolean registered) throws ValidationException {
+        return Tx.run(store, () -> {
+            requireNotAdmin();
+            Product p = require(id);
+            Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
+            p.setRegistered(registered);
+            return p;
+        });
+    }
+
+    /** Supplier role: deletes one of this supplier's items when it has no sales/restock history. */
+    public void supplierDelete(Supplier supplier, int id) throws ValidationException {
+        Tx.run(store, () -> {
+            requireNotAdmin();
+            Product p = require(id);
+            Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
+            delete(id);
+            return null;
         });
     }
 
@@ -108,17 +171,21 @@ public class ProductService implements CrudService<Product, Product> {
         return list;
     }
 
-    /** Pricing-only update used by the Pricing &amp; Discounts module (Administrator.setPricingTier). */
+    /** Pricing-only update for a supplier's product. */
     public Product updatePricing(int id, double retail, double wholesale, int minQty, double memberDiscount,
-                                 Administrator admin) throws ValidationException {
+                                 Supplier supplier) throws ValidationException {
         return Tx.run(store, () -> {
+            requireNotAdmin();
             Product p = require(id);
+            Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             double r = Validators.cents(retail);
             double w = Validators.cents(wholesale);
             double d = Validators.cents(memberDiscount);
             validatePricing(r, w, minQty, d);
-            Validators.require(admin != null, "An administrator account is required to configure pricing tiers.");
-            admin.setPricingTier(p, r, w, minQty, d);
+            p.setRetailPrice(r);
+            p.setWholesalePrice(w);
+            p.setWholesaleMinQty(minQty);
+            p.setMemberDiscountPercent(d);
             return p;
         });
     }
@@ -126,6 +193,7 @@ public class ProductService implements CrudService<Product, Product> {
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
+            requireNotAdmin();
             Product p = require(id);
             long orderUses = 0;
             for (Order o : store.orders().findAll()) {

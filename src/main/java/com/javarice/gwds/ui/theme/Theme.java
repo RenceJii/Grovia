@@ -24,29 +24,33 @@ public final class Theme {
     public static final Color MUTED_LIGHT = ThemePalette.SLATE_400;
     /** Cobalt Slate: deep blue for feature cards, avatars, table headers and secondary text actions. */
     public static final Color BRAND = ThemePalette.COBALT_SLATE;
-    /** Deep Slate Navy: rail and showcase panel. */
+    /** Deep Midnight & Sapphire Navy: rail, splash and showcase panels. */
+    public static final Color MIDNIGHT = ThemePalette.MIDNIGHT_NAVY;
     public static final Color BRAND_DARK = ThemePalette.SLATE_NAVY;
+    public static final Color SAPPHIRE = ThemePalette.SAPPHIRE_NAVY;
     public static final Color BRAND_TINT = ThemePalette.BLUE_50;
     /** Data marks (bars) on light surfaces. */
     public static final Color CHART = ThemePalette.COBALT;
     public static final Color PRIMARY_DARK = ThemePalette.SLATE_NAVY;
 
     // ---- action
-    /** Harvest Yellow: the primary action and the active page, always with navy text. */
+    /** Harvest Yellow & Champagne Gold: primary action and active highlight, always with ink text. */
     public static final Color ACCENT = ThemePalette.HARVEST_YELLOW;
+    public static final Color CHAMPAGNE = ThemePalette.CHAMPAGNE_GOLD;
     public static final Color ACCENT_HOVER = ThemePalette.YELLOW_HOVER;
     public static final Color ACCENT_PRESSED = ThemePalette.YELLOW_PRESSED;
     public static final Color ACCENT_TINT = ThemePalette.YELLOW_TINT;
     public static final Color PRIMARY_LIGHT = ThemePalette.YELLOW_TINT;
-    /** Keyboard focus: a Cobalt border (5.2:1 on white). */
-    public static final Color FOCUS = ThemePalette.COBALT;
+    /** Keyboard focus: Royal Navy border. */
+    public static final Color FOCUS = ThemePalette.COBALT_SLATE;
 
     // ---- surfaces and borders
     public static final Color BG = ThemePalette.ALABASTER;
     public static final Color SURFACE = ThemePalette.WHITE;
-    public static final Color SURFACE_ALT = ThemePalette.COOL_SLATE;
+    public static final Color SURFACE_ALT = ThemePalette.WARM_SLATE;
     public static final Color BORDER = ThemePalette.BORDER_LIGHT;
     public static final Color BORDER_HOVER = ThemePalette.BORDER_STRONG;
+    public static final Color HAIRLINE = ThemePalette.HAIRLINE_LIGHT;
 
     // ---- navigation rail
     public static final Color SIDEBAR = ThemePalette.SLATE_NAVY;
@@ -77,19 +81,23 @@ public final class Theme {
     private static final Map<String, Color> STATUS = new HashMap<>();
 
     static {
-        for (String s : List.of("Member", "Delivered", "Completed", "In Stock", "Verified", "Active", "Delivery")) {
+        for (String s : List.of("Member", "Delivered", "Completed", "In Stock", "Verified", "Active", "Delivery",
+                "Registered", "Gold")) {
             STATUS.put(s, SUCCESS);
         }
-        for (String s : List.of("Pending", "Pending Verification", "Pending Dispatch", "Low Stock", "Unverified")) {
+        for (String s : List.of("Pending", "Pending Verification", "Pending Dispatch", "Low Stock", "Unverified",
+                "Off-Duty", "Leave", "Silver")) {
             STATUS.put(s, WARNING);
         }
-        for (String s : List.of("Preparing", "Out for Delivery", "Super Admin", "Operations Manager", "Customer Service")) {
+        for (String s : List.of("Preparing", "Out for Delivery", "Direct Purchase", "Super Admin",
+                "Operations Manager", "Customer Service")) {
             STATUS.put(s, INFO);
         }
-        for (String s : List.of("Cancelled", "Denied", "Out of Stock", "Failed / Returned", "Inactive", "Outside Limit")) {
+        for (String s : List.of("Cancelled", "Denied", "Out of Stock", "Failed / Returned", "Inactive", "Outside Limit",
+                "Sick Leave", "Deregistered", "Flagged")) {
             STATUS.put(s, DANGER);
         }
-        for (String s : List.of("Non-member", "Store Pickup", "Staff")) {
+        for (String s : List.of("Non-member", "Store Pickup", "Staff", "Standard")) {
             STATUS.put(s, NEUTRAL);
         }
     }

@@ -6,6 +6,7 @@ import com.javarice.gwds.ui.common.Refreshable;
 import com.javarice.gwds.ui.components.AppButton;
 import com.javarice.gwds.ui.components.Glyphs;
 import com.javarice.gwds.ui.theme.Theme;
+import com.javarice.gwds.ui.theme.ThemePalette;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -16,8 +17,10 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -119,6 +122,15 @@ public abstract class ConsoleFrame extends JFrame {
         showPage(pageList.get(0).key);
     }
 
+    @Override
+    public void dispose() {
+        fade.stop();
+        for (RailItem item : nav.values()) {
+            item.stopAnimation();
+        }
+        super.dispose();
+    }
+
     /** The pages of this role's console, in rail order; the first one opens on start. */
     protected abstract List<Page> createPages();
 
@@ -155,8 +167,9 @@ public abstract class ConsoleFrame extends JFrame {
         for (Map.Entry<String, RailItem> e : nav.entrySet()) {
             e.getValue().setSelected(e.getKey().equals(key));
         }
-        breadcrumb.setText("<html><font color='" + Theme.hex(Theme.MUTED) + "'>Grovia</font>&nbsp;&nbsp;<font color='" + Theme.hex(Theme.MUTED_LIGHT) + "'>/</font>&nbsp;&nbsp;<b>"
-                + titles.get(key).replace("&", "&amp;") + "</b></html>");
+        breadcrumb.setText("<html><font color='" + Theme.hex(Theme.MUTED) + "'>Grovia</font>&nbsp;&nbsp;<font color='"
+                + Theme.hex(Theme.CHAMPAGNE) + "'>&bull;</font>&nbsp;&nbsp;<font color='" + Theme.hex(Theme.TEXT)
+                + "'><b>" + titles.get(key).replace("&", "&amp;") + "</b></font></html>");
     }
 
     public JComponent page(String key) {
@@ -166,9 +179,20 @@ public abstract class ConsoleFrame extends JFrame {
     // ---------------------------------------------------------------- top bar
 
     private JComponent buildTopBar() {
-        JPanel bar = new JPanel(new BorderLayout());
+        JPanel bar = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(Theme.SURFACE);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setColor(Theme.BORDER);
+                g2.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1);
+                g2.dispose();
+            }
+        };
         bar.setOpaque(false);
-        bar.setBorder(new EmptyBorder(16, Theme.SPACE_XL, 0, Theme.SPACE_XL));
+        bar.setBorder(new EmptyBorder(12, Theme.SPACE_XL, 12, Theme.SPACE_XL));
         breadcrumb.setFont(Theme.font(Font.PLAIN, 13));
         breadcrumb.setForeground(Theme.TEXT);
         bar.add(breadcrumb, BorderLayout.WEST);
@@ -189,6 +213,7 @@ public abstract class ConsoleFrame extends JFrame {
         String label = userLabel();
         // initials from the name in the chip (a supplier is named by its company, not a person)
         right.add(new Chip(null, label, com.javarice.gwds.ui.components.Logos.initials(label.split(",")[0])));
+        signOut.compact();
         signOut.setIcon(Glyphs.of("logout", Theme.TEXT, 14));
         signOut.setName("app.signout");
         signOut.setVisible(false);
@@ -236,13 +261,14 @@ public abstract class ConsoleFrame extends JFrame {
             int x = 13;
             if (avatar != null) {
                 x = 5;
-                g2.setColor(Theme.BRAND);
-                g2.fillOval(x, 5, h - 9, h - 9);
-                g2.setColor(Theme.ACCENT);
+                int d = h - 9;
+                g2.setPaint(new GradientPaint(x, 5, Theme.MIDNIGHT, x + d, 5 + d, Theme.BRAND));
+                g2.fillOval(x, 5, d, d);
+                g2.setColor(Theme.CHAMPAGNE);
                 g2.setFont(Theme.font(Font.BOLD, 11));
                 FontMetrics afm = g2.getFontMetrics();
-                g2.drawString(avatar, x + (h - 9 - afm.stringWidth(avatar)) / 2, 5 + (h - 9 - afm.getHeight()) / 2 + afm.getAscent());
-                x += h - 9 + 9;
+                g2.drawString(avatar, x + (d - afm.stringWidth(avatar)) / 2, 5 + (d - afm.getHeight()) / 2 + afm.getAscent());
+                x += d + 9;
             } else if (icon != null) {
                 icon.paintIcon(this, g2, x, (getHeight() - icon.getIconHeight()) / 2);
                 x += icon.getIconWidth() + 8;
@@ -262,8 +288,16 @@ public abstract class ConsoleFrame extends JFrame {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(Theme.SIDEBAR);
-                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+                g2.setPaint(new GradientPaint(0f, 0f, Theme.MIDNIGHT, w, h, Theme.SAPPHIRE));
+                g2.fillRect(0, 0, w, h);
+                g2.setPaint(new RadialGradientPaint(w / 2f, 44f, 64f, new float[]{0f, 1f},
+                        new Color[]{new Color(229, 169, 59, 28), new Color(229, 169, 59, 0)}));
+                g2.fillOval(w / 2 - 64, 44 - 64, 128, 128);
+                g2.setColor(new Color(229, 169, 59, 42));
+                g2.drawLine(w - 1, 0, w - 1, h);
                 g2.dispose();
             }
         };
@@ -351,6 +385,10 @@ public abstract class ConsoleFrame extends JFrame {
             timer.restart();
         }
 
+        void stop() {
+            timer.stop();
+        }
+
         private void step() {
             alpha -= 0.12f;
             if (alpha <= 0) {
@@ -429,6 +467,10 @@ public abstract class ConsoleFrame extends JFrame {
             repaint();
         }
 
+        void stopAnimation() {
+            fade.stop();
+        }
+
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
@@ -438,19 +480,20 @@ public abstract class ConsoleFrame extends JFrame {
             int h = getHeight();
             boolean sel = isSelected();
             if (sel) {
-                g2.setColor(Theme.ACCENT);
+                g2.setPaint(new GradientPaint(0f, 0f, ThemePalette.HARVEST_YELLOW, 0f, h, ThemePalette.YELLOW_HOVER));
                 g2.fillRoundRect(2, 0, w - 4, h, Theme.ARC_NAV, Theme.ARC_NAV);
+                g2.setColor(new Color(255, 255, 255, 70));
+                g2.drawLine(Theme.ARC_NAV / 2, 1, w - Theme.ARC_NAV / 2, 1);
             } else if (hover > 0) {
-                Color hc = Theme.SIDEBAR_HOVER;
-                g2.setColor(new Color(hc.getRed(), hc.getGreen(), hc.getBlue(), Math.round(hover * 255)));
+                g2.setColor(new Color(255, 255, 255, Math.round(hover * 22)));
                 g2.fillRoundRect(2, 0, w - 4, h, Theme.ARC_NAV, Theme.ARC_NAV);
             }
             if (isFocusOwner()) {
-                g2.setColor(sel ? Theme.BRAND_DARK : Theme.ACCENT);
+                g2.setColor(sel ? Theme.BRAND_DARK : Theme.CHAMPAGNE);
                 g2.setStroke(new BasicStroke(1.5f));
                 g2.drawRoundRect(4, 2, w - 9, h - 5, Theme.ARC_NAV - 4, Theme.ARC_NAV - 4);
             }
-            Color fg = sel ? Theme.TEXT : hover > 0.5f ? Color.WHITE : Theme.SIDEBAR_TEXT;
+            Color fg = sel ? ThemePalette.INK : hover > 0.45f ? Color.WHITE : Theme.SIDEBAR_TEXT;
             Icon icon = Glyphs.of(glyph, fg, 20);
             icon.paintIcon(this, g2, (w - 20) / 2, 6);
             g2.setFont(Theme.font(sel ? Font.BOLD : Font.PLAIN, 11));

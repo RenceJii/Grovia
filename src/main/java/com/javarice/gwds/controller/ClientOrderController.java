@@ -31,7 +31,12 @@ public class ClientOrderController extends OrderController {
 
     @Override
     public String description() {
-        return "Your orders and where they are. Stock is checked when you place an order; you can cancel while it is Pending.";
+        return "Your order history and delivery status. Place new purchase orders from the Shop page.";
+    }
+
+    @Override
+    public boolean canAdd() {
+        return false;
     }
 
     @Override

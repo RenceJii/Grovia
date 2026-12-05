@@ -117,21 +117,32 @@ public class ProductController extends ModuleController<Product> {
     }
 
     @Override
+    public boolean canAdd() {
+        return false;
+    }
+
+    @Override
+    public boolean canEdit() {
+        return false;
+    }
+
+    @Override
+    public boolean canDelete() {
+        return false;
+    }
+
+    @Override
     public Product create(Window owner) {
-        ProductForm form = new ProductForm(services, null);
-        return showForm(owner, "Add Product", "List a new product with its retail and wholesale pricing.", form, "Add Product",
-                () -> services.products.create(form.toDraft()));
+        return null;
     }
 
     @Override
     public Product edit(Window owner, Product p) {
-        ProductForm form = new ProductForm(services, p);
-        return showForm(owner, "Edit Product", "Update " + p.getName() + " (Product #" + p.getId() + ").", form, "Save Changes",
-                () -> services.products.update(p.getId(), form.toDraft()));
+        return null;
     }
 
     @Override
     protected void deleteRecord(Product p) throws ValidationException {
-        services.products.delete(p.getId());
+        throw new ValidationException("Only suppliers can delete products from their catalog.");
     }
 }

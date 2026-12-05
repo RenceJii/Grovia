@@ -2,6 +2,7 @@ package com.javarice.gwds.ui.forms;
 
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.model.RestockTransaction;
+import com.javarice.gwds.model.Supplier;
 import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
 import com.javarice.gwds.ui.components.Fields;
@@ -32,9 +33,16 @@ public class RestockForm extends FormPanel {
     private final JLabel costPreview = new JLabel();
 
     public RestockForm(Services services, RestockTransaction existing) {
+        this(services, existing, null);
+    }
+
+    public RestockForm(Services services, RestockTransaction existing, Supplier supplierScope) {
         super(2);
         boolean edit = existing != null;
-        product = addField("Product", Fields.combo(services.products.findAll()), true, 2,
+        java.util.List<Product> products = supplierScope != null
+                ? services.products.productsOf(supplierScope)
+                : services.products.findAll();
+        product = addField("Product", Fields.combo(products), true, 2,
                 edit ? "The product of a recorded restock cannot be changed." : "Stock is added to this product when saved.");
         product.setRenderer(new DefaultListCellRenderer() {
             @Override

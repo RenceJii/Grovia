@@ -87,16 +87,16 @@ public final class DatabaseVerification {
 
     private static void schema() throws Exception {
         db.dropDatabase();
-        check(db.prepare() == 1, "a new database is migrated to schema version 1");
-        check(db.prepare() == 1, "preparing again changes nothing (migrations run once)");
+        check(db.prepare() == 2, "a new database is migrated to schema version 2");
+        check(db.prepare() == 2, "preparing again changes nothing (migrations run once)");
         try (Connection c = db.connect()) {
-            check(count(c, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()") == 13,
-                    "13 tables: 12 for the data plus schema_version");
+            check(count(c, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()") == 14,
+                    "14 tables: 13 for the data plus schema_version");
             check(count(c, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()"
                     + " AND (engine <> 'InnoDB' OR table_collation <> 'utf8mb4_unicode_ci')") == 0,
                     "every table is InnoDB with utf8mb4_unicode_ci");
             check(count(c, "SELECT COUNT(*) FROM information_schema.referential_constraints"
-                    + " WHERE constraint_schema = DATABASE()") == 14, "14 foreign keys");
+                    + " WHERE constraint_schema = DATABASE()") == 15, "15 foreign keys");
             check(count(c, "SELECT COUNT(*) FROM information_schema.table_constraints WHERE table_schema = DATABASE()"
                     + " AND constraint_type = 'CHECK'") >= 25, "at least 25 CHECK constraints");
             check(text(c, "SELECT @@SESSION.sql_mode").contains("STRICT_ALL_TABLES"), "the app's connections run in strict mode");

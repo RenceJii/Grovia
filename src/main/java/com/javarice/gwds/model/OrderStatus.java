@@ -3,6 +3,7 @@ package com.javarice.gwds.model;
 public enum OrderStatus {
     PENDING("Pending"),
     PREPARING("Preparing"),
+    DIRECT_PURCHASE("Direct Purchase"),
     OUT_FOR_DELIVERY("Out for Delivery"),
     DELIVERED("Delivered"),
     COMPLETED("Completed"),

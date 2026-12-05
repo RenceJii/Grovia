@@ -19,7 +19,9 @@ public final class Services {
     public final DeliveryService deliveries;
     public final OrderService orders;
     public final RestockService restocks;
+    public final SupplierExpenseService expenses;
     public final RiderService riders;
+    public final ChatService chat;
     public final AuthService auth;
 
     public Services(DataStore store) {
@@ -33,8 +35,12 @@ public final class Services {
         this.deliveries = new DeliveryService(store);
         this.orders = new OrderService(store, deliveries);
         this.restocks = new RestockService(store);
+        this.expenses = new SupplierExpenseService(store);
         this.riders = new RiderService(store);
-        this.auth = new AuthService(store, administrators);
+        this.chat = new ChatService(store);
+        this.auth = new AuthService(store, administrators, customers, suppliers, riders);
+        this.products.setCurrentUserProvider(this.auth::signedIn);
+        this.restocks.setCurrentUserProvider(this.auth::signedIn);
     }
 
     /** Empty data store (used by tests). */

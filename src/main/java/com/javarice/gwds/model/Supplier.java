@@ -9,6 +9,8 @@ public class Supplier extends User {
     public static final String[] CATEGORIES = {"Meat", "Fruits & Vegetables", "Seafood", "Rice, Baking & Pantry", "Dairy"};
 
     private String companyName = "";
+    private String businessPermitTin = "";
+    private String warehouseAddress = "";
     private String category = CATEGORIES[0];
     private String productsOffered = "";
     private String serviceArea = "";
@@ -93,6 +95,22 @@ public class Supplier extends User {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public String getBusinessPermitTin() {
+        return businessPermitTin;
+    }
+
+    public void setBusinessPermitTin(String businessPermitTin) {
+        this.businessPermitTin = businessPermitTin == null ? "" : businessPermitTin.trim();
+    }
+
+    public String getWarehouseAddress() {
+        return warehouseAddress;
+    }
+
+    public void setWarehouseAddress(String warehouseAddress) {
+        this.warehouseAddress = warehouseAddress == null ? "" : warehouseAddress.trim();
     }
 
     /** File name of a bundled logo in /com/javarice/gwds/logos, or blank for an initials avatar. */

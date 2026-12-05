@@ -40,6 +40,17 @@ public final class Validators {
         return v.toLowerCase();
     }
 
+    public static String optionalGmail(String value) throws ValidationException {
+        String v = optionalText(value, "Gmail address", 80);
+        if (v.isEmpty()) {
+            return "";
+        }
+        String lower = v.toLowerCase();
+        require(EMAIL.matcher(lower).matches() && (lower.endsWith("@gmail.com") || lower.endsWith("@googlemail.com")),
+                "Linked Gmail address \"" + v + "\" must be a valid @gmail.com address.");
+        return lower;
+    }
+
     public static String requirePhone(String value, String field) throws ValidationException {
         String v = requireText(value, field, 20).replaceAll("[\\s()-]", "");
         require(PHONE.matcher(v).matches(),

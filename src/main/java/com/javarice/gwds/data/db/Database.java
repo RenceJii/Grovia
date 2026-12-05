@@ -27,6 +27,8 @@ public final class Database {
     /** Schema migrations, oldest first. Add new ones at the end; never edit one that has shipped. */
     private static final String[][] MIGRATIONS = {
         {"1", "Create the Grovia schema", "V1__create_schema.sql"},
+        {"2", "Role refactor and feature handoff extensions", "V2__role_refactor.sql"},
+        {"3", "Role-scoped direct chat messages", "V3__chat_messages.sql"},
     };
 
     private final DatabaseConfig config;

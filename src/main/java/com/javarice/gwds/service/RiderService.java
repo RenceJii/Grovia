@@ -4,6 +4,7 @@ import com.javarice.gwds.data.DataStore;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliveryStatus;
 import com.javarice.gwds.model.Rider;
+import com.javarice.gwds.model.RiderStatus;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,13 +52,31 @@ public class RiderService implements CrudService<Rider, Rider> {
             validate(draft, id);
             if (r.isActive() && !draft.isActive()) {
                 Validators.require(openDeliveries(r) == 0, r.getFullName() + " still has " + openDeliveries(r)
-                        + " unfinished deliveries. Reassign them before deactivating.");
+                        + " unfinished deliveries. Reassign them before changing status to " + draft.getStatus() + ".");
             }
             r.setFullName(draft.getFullName());
             r.setEmail(draft.getEmail());
+            r.setGmailAddress(draft.getGmailAddress());
             r.setContactNumber(draft.getContactNumber());
+            r.setVehicleType(draft.getVehicleType());
+            r.setPlateNumber(draft.getPlateNumber());
             r.setVehicle(draft.getVehicle());
-            r.setActive(draft.isActive());
+            r.setStatus(draft.getStatus());
+            return r;
+        });
+    }
+
+    /** Rider self-service: updates availability status and records statusUpdatedAt. */
+    public Rider updateStatus(Rider rider, RiderStatus newStatus) throws ValidationException {
+        return Tx.run(store, () -> {
+            Validators.require(rider != null && store.riders().exists(rider.getId()), "Sign in as a rider to update status.");
+            Validators.requireSelected(newStatus, "a rider status");
+            Rider r = require(rider.getId());
+            if (r.isActive() && !newStatus.isAvailable()) {
+                Validators.require(openDeliveries(r) == 0, r.getFullName() + " still has " + openDeliveries(r)
+                        + " unfinished deliveries. Complete or reassign them before setting status to " + newStatus + ".");
+            }
+            r.setStatus(newStatus);
             return r;
         });
     }
@@ -91,9 +110,15 @@ public class RiderService implements CrudService<Rider, Rider> {
         Validators.require(r != null, "No rider data was provided.");
         r.setFullName(Validators.requireText(r.getFullName(), "Full name", 80));
         r.setEmail(Validators.requireEmail(r.getEmail()));
+        r.setGmailAddress(Validators.optionalGmail(r.getGmailAddress()));
         Validators.require(!store.isEmailTaken(r.getEmail(), selfId),
                 "The e-mail address " + r.getEmail() + " is already registered to another account.");
         r.setContactNumber(Validators.requirePhone(r.getContactNumber(), "Contact number"));
+        r.setVehicleType(Validators.optionalText(r.getVehicleType(), "Vehicle type", 30));
+        r.setPlateNumber(Validators.optionalText(r.getPlateNumber(), "Plate number", 30));
         r.setVehicle(Validators.requireText(r.getVehicle(), "Vehicle", 60));
+        if (r.getStatus() == null) {
+            r.setStatus(RiderStatus.ACTIVE);
+        }
     }
 }

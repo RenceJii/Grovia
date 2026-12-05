@@ -1,11 +1,14 @@
 package com.javarice.gwds.controller;
 
 import com.javarice.gwds.model.Rider;
+import com.javarice.gwds.model.RiderStatus;
 import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
 import com.javarice.gwds.ui.forms.RiderForm;
 import com.javarice.gwds.ui.table.Column;
+import com.javarice.gwds.util.Format;
 import java.awt.Window;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -36,11 +39,12 @@ public class RiderController extends ModuleController<Rider> {
     public List<Column<Rider>> columns() {
         return List.of(
                 Column.of("ID", Column.Kind.INTEGER, 60, Rider::getId),
-                Column.text("Full Name", 190, Rider::getFullName),
-                Column.text("Contact", 130, Rider::getContactNumber),
-                Column.text("Vehicle", 190, Rider::getVehicle),
-                Column.of("Open Deliveries", Column.Kind.INTEGER, 120, r -> (int) services.riders.openDeliveries(r)),
-                Column.of("Status", Column.Kind.STATUS, 110, r -> r.isActive() ? "Active" : "Inactive"));
+                Column.text("Full Name", 170, Rider::getFullName),
+                Column.text("Contact", 125, Rider::getContactNumber),
+                Column.text("Vehicle", 170, Rider::getVehicle),
+                Column.of("Open Deliveries", Column.Kind.INTEGER, 115, r -> (int) services.riders.openDeliveries(r)),
+                Column.of("Status", Column.Kind.STATUS, 120, r -> r.getStatus().toString()),
+                Column.of("Status Updated", Column.Kind.DATETIME, 150, Rider::getStatusUpdatedAt));
     }
 
     @Override
@@ -65,20 +69,28 @@ public class RiderController extends ModuleController<Rider> {
 
     @Override
     public List<String> filterOptions() {
-        return List.of("All riders", "Active", "Inactive");
+        List<String> opts = new ArrayList<>();
+        opts.add("All riders");
+        for (RiderStatus st : RiderStatus.values()) {
+            opts.add(st.toString());
+        }
+        return opts;
     }
 
     @Override
     public boolean matchesFilter(Rider r, String option) {
-        return option.equals(r.isActive() ? "Active" : "Inactive");
+        return option.equals(r.getStatus().toString());
     }
 
     @Override
     public RecordDetails details(Rider r) {
-        return new RecordDetails(r.getFullName(), "Rider #" + r.getId(), r.isActive() ? "Active" : "Inactive")
+        return new RecordDetails(r.getFullName(), "Rider #" + r.getId(), r.getStatus().toString())
                 .field("E-mail", r.getEmail())
+                .field("Linked Gmail", r.getGmailAddress())
                 .field("Contact number", r.getContactNumber())
-                .field("Vehicle", r.getVehicle())
+                .field("Vehicle type", r.getVehicleType())
+                .field("Plate number", r.getPlateNumber())
+                .field("Status updated", Format.dateTime(r.getStatusUpdatedAt()))
                 .field("Open deliveries", String.valueOf(services.riders.openDeliveries(r)))
                 .field("Can sign in", r.getUsername().isEmpty() ? "No" : "Yes, as " + r.getUsername());
     }

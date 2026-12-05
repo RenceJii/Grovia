@@ -33,9 +33,17 @@ public class Delivery implements Identifiable {
      * configured delivery discount; non-members never do.
      */
     public double computeDeliveryFee(DeliverySettings settings, boolean member) {
+        return computeDeliveryFee(settings, member, 0.0);
+    }
+
+    /**
+     * Distance-based fee with optional membership tier bonus delivery discount (for Silver / Gold members).
+     */
+    public double computeDeliveryFee(DeliverySettings settings, boolean member, double extraTierDiscountPercent) {
         distanceKm = serviceArea == null ? 0 : serviceArea.getDistanceKm();
         feeBeforeDiscount = round(settings.getBaseFee() + settings.getRatePerKm() * distanceKm);
-        memberDiscountAmount = member ? round(feeBeforeDiscount * settings.getMemberDeliveryDiscountPercent() / 100.0) : 0;
+        double pct = member ? Math.min(100.0, settings.getMemberDeliveryDiscountPercent() + Math.max(0.0, extraTierDiscountPercent)) : 0.0;
+        memberDiscountAmount = member ? round(feeBeforeDiscount * pct / 100.0) : 0;
         deliveryFee = round(feeBeforeDiscount - memberDiscountAmount);
         return deliveryFee;
     }

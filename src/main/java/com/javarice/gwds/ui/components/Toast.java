@@ -134,18 +134,18 @@ public final class Toast extends JPanel {
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        // light versions of the status colours read well on Deep Slate Navy
-        Color accent = kind == Kind.SUCCESS ? Theme.ACCENT
+        // light versions of the status colours read well on Deep Midnight / Sapphire
+        Color accent = kind == Kind.SUCCESS ? Theme.CHAMPAGNE
                 : com.javarice.gwds.ui.theme.ThemePalette.blend(kind == Kind.ERROR ? Theme.DANGER : Theme.INFO, Color.WHITE, 0.45f);
-        g2.setColor(Theme.BRAND_DARK);
+        g2.setPaint(new java.awt.GradientPaint(0f, 0f, Theme.MIDNIGHT, getWidth(), getHeight(), Theme.SAPPHIRE));
         g2.fillRoundRect(0, 0, getWidth() - 3, getHeight() - 5, Theme.ARC_CARD, Theme.ARC_CARD);
-        g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.BORDER_DARK);
+        g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.withAlpha(accent, 95));
         g2.drawRoundRect(0, 0, getWidth() - 4, getHeight() - 6, Theme.ARC_CARD, Theme.ARC_CARD);
         // icon
         int cy = (getHeight() - 5) / 2;
         g2.setColor(accent);
         g2.fillOval(14, cy - 10, 20, 20);
-        g2.setColor(Theme.BRAND_DARK);
+        g2.setColor(Theme.MIDNIGHT);
         g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         if (kind == Kind.SUCCESS) {
             g2.drawPolyline(new int[]{19, 23, 29}, new int[]{cy, cy + 4, cy - 4}, 3);

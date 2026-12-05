@@ -5,11 +5,13 @@ import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.DeliveryStatus;
 import com.javarice.gwds.model.FulfillmentType;
 import com.javarice.gwds.model.MembershipStatus;
+import com.javarice.gwds.model.MembershipTier;
 import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.model.RestockTransaction;
 import com.javarice.gwds.model.Rider;
+import com.javarice.gwds.model.RiderStatus;
 import com.javarice.gwds.model.ServiceArea;
 import com.javarice.gwds.model.Supplier;
 import com.javarice.gwds.service.AuthService;
@@ -43,6 +45,7 @@ public final class SeedData {
             demoLogins(sup, c, r);
             loadOrders(s, p, c, areas, r);
             loadRestocks(s, p);
+            loadChatMessages(s, admin, sup.get("ongkinking"), c.get("carmela"), r.get("ben"));
         } catch (ValidationException e) {
             throw new IllegalStateException("Sample data is invalid: " + e.getMessage(), e);
         }
@@ -193,18 +196,23 @@ public final class SeedData {
 
     private static Map<String, Rider> loadRiders(Services s) throws ValidationException {
         Map<String, Rider> m = new HashMap<>();
-        m.put("jun", rider(s, "Jun Alcover", "jun.alcover@grovia.ph", "09171230001", "Van GAB-4521"));
-        m.put("ben", rider(s, "Ben Tumulak", "ben.tumulak@grovia.ph", "09181230002", "Truck GKP-7730"));
-        m.put("rico", rider(s, "Rico Ybañez", "rico.ybanez@grovia.ph", "09191230003", "Motorcycle XRM-1188"));
+        m.put("jun", rider(s, "Jun Alcover", "jun.alcover@grovia.ph", "09171230001", "Van", "GAB-4521"));
+        m.put("ben", rider(s, "Ben Tumulak", "ben.tumulak@grovia.ph", "09181230002", "Truck", "GKP-7730"));
+        m.put("rico", rider(s, "Rico Ybañez", "rico.ybanez@grovia.ph", "09191230003", "Motorcycle", "XRM-1188"));
+        Rider juan = rider(s, "Juan", "juan@grovia.ph", "09171230004", "Motorcycle", "CEB-4040");
+        juan.restoreStatus(RiderStatus.SICK_LEAVE, LocalDateTime.now().minusDays(2));
+        m.put("juan", juan);
         return m;
     }
 
-    private static Rider rider(Services s, String name, String email, String phone, String vehicle) throws ValidationException {
+    private static Rider rider(Services s, String name, String email, String phone, String type, String plate)
+            throws ValidationException {
         Rider r = new Rider();
         r.setFullName(name);
         r.setEmail(email);
         r.setContactNumber(phone);
-        r.setVehicle(vehicle);
+        r.setVehicleType(type);
+        r.setPlateNumber(plate);
         return s.riders.create(r);
     }
 
@@ -231,8 +239,11 @@ public final class SeedData {
         m.put("walkin", customer(s, "Walk-in Customer", "walkin@grovia.ph", "0322550000",
                 "", a.get("Ermita"), "Grovia hub counter", null));
         s.customers.approveMembership(m.get("carmela").getId(), admin);
+        m.get("carmela").setMembershipTier(MembershipTier.STANDARD);
         s.customers.approveMembership(m.get("rodel").getId(), admin);
+        m.get("rodel").setMembershipTier(MembershipTier.STANDARD);
         s.customers.denyMembership(m.get("liezel").getId(), admin);
+        m.get("liezel").setConsecutiveCancellations(3);
         m.get("carmela").setRegisteredOn(LocalDate.now().minusMonths(7));
         m.get("rodel").setRegisteredOn(LocalDate.now().minusMonths(4));
         m.get("jenny").setRegisteredOn(LocalDate.now().minusDays(3));
@@ -343,5 +354,22 @@ public final class SeedData {
         r.setRestockDate(LocalDate.now().minusDays(daysAgo));
         r.setRemarks(remarks);
         s.restocks.create(r);
+    }
+
+    private static void loadChatMessages(Services s, Administrator admin, Supplier supplier,
+                                         Customer client, Rider rider) throws ValidationException {
+        LocalDateTime now = LocalDateTime.now();
+        s.chat.sendAt(supplier, admin,
+                "Hi Admin, our All-Purpose Flour restock batch is logged and ORD-50004 is queued for dispatch.",
+                now.minusHours(3));
+        s.chat.sendAt(supplier, client,
+                "Good day Philippe! Let us know if you need reserve sacks for Polancos Sari-Sari Store this week.",
+                now.minusHours(2));
+        s.chat.sendAt(supplier, rider,
+                "Hi Ben, please pick up ORD-50004 from the Mabolo bay once preparation finishes.",
+                now.minusMinutes(45));
+        s.chat.sendAt(client, rider,
+                "Hi Ben, feel free to call 0917-111-2222 when arriving at 45 V. Rama Ave.",
+                now.minusMinutes(20));
     }
 }

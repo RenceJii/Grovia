@@ -14,10 +14,4 @@ package com.javarice.gwds.ui.login;
  */
 public record ShowcaseData(String dispatchCode, String dispatchPlace, String dispatchStatus,
                            int activeSkus, int totalSkus, int[] weeklyUnits, String[] dayLabels) {
-
-    /** Shown when there is no data to read (the screen never looks empty). */
-    public static ShowcaseData sample() {
-        return new ShowcaseData("ORD-50012", "Carbon Market Stall 14", "Delivered", 1248, 1600,
-                new int[]{34, 22, 48, 58, 44, 66, 82}, new String[]{"M", "T", "W", "T", "F", "S", "S"});
-    }
 }

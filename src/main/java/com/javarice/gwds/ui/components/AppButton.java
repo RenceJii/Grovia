@@ -9,8 +9,10 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Paint;
 import java.awt.geom.RoundRectangle2D;
 import javax.swing.ButtonModel;
 import javax.swing.Icon;
@@ -20,25 +22,25 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
 
 /**
- * Flat GROVIA button, painted by the application (independent of the Look and Feel).
+ * Unified Grovia button used across every console, dialog, toolbar, and auth screen.
  * <ul>
- *   <li>Normal: solid fill, or white with a 1px border for secondary actions.</li>
- *   <li>Hover: fill or border shifts over 150 ms.</li>
- *   <li>Pressed: one step darker.</li>
- *   <li>Keyboard focus: a 2px cobalt ring inside the edge.</li>
- *   <li>Disabled: slate fill and text, no hover.</li>
+ *   <li>{@code PRIMARY} / {@code ACCENT}: warm gold gradient (#F59E0B to #D97706) with hover interpolation.</li>
+ *   <li>{@code DARK}: deep midnight-to-sapphire gradient with subtle champagne-gold border.</li>
+ *   <li>{@code SECONDARY}: crisp porcelain white-to-ivory surface with hairline border.</li>
+ *   <li>{@code DANGER}: clean rose-tinted outline button for destructive actions.</li>
+ *   <li>{@code GHOST}: borderless royal-navy action with soft warm pill hover.</li>
  * </ul>
- * Listeners, doClick() and setEnabled() behave like any JButton. An optional icon (setIcon)
- * is drawn left of the label. {@link PrimaryButton} is the amber variant.
  */
 public class AppButton extends JButton {
 
     public enum Variant { PRIMARY, SECONDARY, DANGER, GHOST, ACCENT, DARK }
 
     private static final int ARC = Theme.ARC_CONTROL;
-    private static final int HEIGHT = 38;
+    private static final int DEFAULT_HEIGHT = 38;
+    private static final int COMPACT_HEIGHT = 32;
 
-    private Variant variant;
+    private final Variant variant;
+    private int minHeight = DEFAULT_HEIGHT;
     private float hover;          // 0 = resting, 1 = fully hovered (animated)
     private final Timer animator;
 
@@ -57,16 +59,25 @@ public class AppButton extends JButton {
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         animator = new Timer(15, e -> stepAnimation());
         getModel().addChangeListener(e -> {
-            if (!animator.isRunning()) {
+            if (isDisplayable() && !animator.isRunning()) {
                 animator.start();
             }
             repaint();
         });
     }
 
+    /** Switches this button to a compact inline footprint (32 px tall, tighter padding) for cards & table toolbars. */
+    public AppButton compact() {
+        this.minHeight = COMPACT_HEIGHT;
+        setFont(Theme.font(Font.BOLD, 12));
+        setBorder(new EmptyBorder(6, 12, 6, 12));
+        revalidate();
+        return this;
+    }
+
     private void stepAnimation() {
         float target = isEnabled() && getModel().isRollover() ? 1f : 0f;
-        hover += (target - hover) * 0.3f;
+        hover += (target - hover) * 0.32f;
         if (Math.abs(target - hover) < 0.02f) {
             hover = target;
             animator.stop();
@@ -74,11 +85,22 @@ public class AppButton extends JButton {
         repaint();
     }
 
+    protected float hoverProgress() {
+        return hover;
+    }
+
+    @Override
+    public void removeNotify() {
+        animator.stop();
+        super.removeNotify();
+    }
+
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
         if (!enabled) {
             hover = 0;
+            animator.stop();
         }
     }
 
@@ -88,30 +110,62 @@ public class AppButton extends JButton {
         Icon icon = getIcon();
         int content = fm.stringWidth(getText()) + (icon == null ? 0 : icon.getIconWidth() + getIconTextGap());
         int w = content + getInsets().left + getInsets().right;
-        int h = Math.max(HEIGHT, fm.getHeight() + getInsets().top + getInsets().bottom);
+        int h = Math.max(minHeight, fm.getHeight() + getInsets().top + getInsets().bottom);
         return new Dimension(w, h);
     }
 
-    /** Fill, text and border (nullable) for the current variant and state. */
-    private Color[] palette(boolean pressed) {
+    private StyleSpec resolveStyle(boolean enabled, boolean pressed, float h) {
+        if (!enabled) {
+            Color fill = Theme.SURFACE_ALT;
+            return new StyleSpec(fill, fill, Theme.MUTED_LIGHT, Theme.BORDER, null);
+        }
         switch (variant) {
             case PRIMARY:
-            case ACCENT:
-                return new Color[]{pressed ? Theme.ACCENT_PRESSED : ThemePalette.blend(Theme.ACCENT, Theme.ACCENT_HOVER, hover),
-                    ThemePalette.INK, null};
-            case DARK:
-                return new Color[]{pressed ? Theme.BRAND_DARK : ThemePalette.blend(Theme.BRAND, ThemePalette.NAVY_HOVER, hover),
-                    Color.WHITE, null};
-            case DANGER:
-                return new Color[]{pressed ? new Color(0xFEE2E2) : ThemePalette.blend(Color.WHITE, Theme.DANGER_LIGHT, hover),
-                    new Color(0xB91C1C), new Color(0xFECACA)};
-            case GHOST:
-                return new Color[]{pressed ? Theme.BORDER
-                        : ThemePalette.blend(ThemePalette.withAlpha(Theme.SURFACE_ALT, 0), Theme.SURFACE_ALT, hover),
-                    Theme.BRAND, null};
-            default: // SECONDARY
-                return new Color[]{pressed ? Theme.SURFACE_ALT : Color.WHITE, Theme.BRAND,
-                    ThemePalette.blend(Theme.BORDER, Theme.BORDER_HOVER, hover)};
+            case ACCENT: {
+                if (pressed) {
+                    return new StyleSpec(Theme.ACCENT_PRESSED, Theme.ACCENT_PRESSED, ThemePalette.INK, ThemePalette.GOLD_BORDER, null);
+                }
+                Color top = ThemePalette.blend(ThemePalette.HARVEST_YELLOW, ThemePalette.GOLD_TOP_HOVER, hover);
+                Color bottom = ThemePalette.blend(ThemePalette.YELLOW_HOVER, ThemePalette.GOLD_BOTTOM_HOVER, hover);
+                Color border = ThemePalette.blend(ThemePalette.GOLD_BORDER, ThemePalette.YELLOW_HOVER, hover);
+                return new StyleSpec(top, bottom, ThemePalette.INK, border, new Color(255, 255, 255, 64));
+            }
+            case DARK: {
+                if (pressed) {
+                    return new StyleSpec(Theme.MIDNIGHT, Theme.BRAND_DARK, Color.WHITE, Theme.CHAMPAGNE, null);
+                }
+                Color top = ThemePalette.blend(Theme.MIDNIGHT, Theme.BRAND_DARK, hover);
+                Color bottom = ThemePalette.blend(Theme.SAPPHIRE, ThemePalette.COBALT_SLATE, hover);
+                Color border = ThemePalette.withAlpha(Theme.CHAMPAGNE, Math.round(90 + 70 * hover));
+                return new StyleSpec(top, bottom, Color.WHITE, border, new Color(255, 255, 255, 26));
+            }
+            case DANGER: {
+                if (pressed) {
+                    return new StyleSpec(new Color(0xFEE2E2), new Color(0xFECACA), new Color(0x991B1B), new Color(0xF87171), null);
+                }
+                Color top = ThemePalette.blend(Color.WHITE, new Color(0xFEF2F2), hover);
+                Color bottom = ThemePalette.blend(new Color(0xFFF9F9), new Color(0xFEE2E2), hover);
+                Color border = ThemePalette.blend(new Color(0xFECACA), new Color(0xF87171), hover);
+                return new StyleSpec(top, bottom, new Color(0xB91C1C), border, null);
+            }
+            case GHOST: {
+                if (pressed) {
+                    Color fill = new Color(30, 58, 138, 22);
+                    return new StyleSpec(fill, fill, Theme.BRAND, null, null);
+                }
+                Color fill = ThemePalette.withAlpha(ThemePalette.COBALT_SLATE, Math.round(hover * 16));
+                return new StyleSpec(fill, fill, Theme.BRAND, null, null);
+            }
+            default: { // SECONDARY
+                if (pressed) {
+                    return new StyleSpec(Theme.SURFACE_ALT, ThemePalette.STONE, Theme.TEXT, Theme.BORDER_HOVER, null);
+                }
+                Color top = Color.WHITE;
+                Color bottom = ThemePalette.blend(ThemePalette.ALABASTER, Theme.SURFACE_ALT, hover);
+                Color border = ThemePalette.blend(Theme.BORDER, Theme.BORDER_HOVER, hover);
+                Color text = ThemePalette.blend(Theme.TEXT, Theme.BRAND, hover);
+                return new StyleSpec(top, bottom, text, border, new Color(255, 255, 255, 180));
+            }
         }
     }
 
@@ -126,11 +180,18 @@ public class AppButton extends JButton {
         float h = getHeight() - 1f;
         RoundRectangle2D body = new RoundRectangle2D.Float(0.5f, 0.5f, w, h, ARC, ARC);
 
-        Color[] c = enabled ? palette(pressed) : new Color[]{Theme.SURFACE_ALT, Theme.MUTED_LIGHT, Theme.BORDER};
-        g2.setColor(c[0]);
+        StyleSpec s = resolveStyle(enabled, pressed, h);
+        Paint fillPaint = s.top.equals(s.bottom) ? s.top : new GradientPaint(0f, 0f, s.top, 0f, h, s.bottom);
+        g2.setPaint(fillPaint);
         g2.fill(body);
-        if (c[2] != null) {
-            g2.setColor(c[2]);
+
+        if (s.highlight != null) {
+            g2.setColor(s.highlight);
+            g2.setStroke(new BasicStroke(1f));
+            g2.drawLine(ARC / 2, 1, getWidth() - ARC / 2, 1);
+        }
+        if (s.border != null) {
+            g2.setColor(s.border);
             g2.setStroke(new BasicStroke(1f));
             g2.draw(body);
         }
@@ -151,8 +212,11 @@ public class AppButton extends JButton {
             icon.paintIcon(this, g2, x, (getHeight() - icon.getIconHeight()) / 2);
             x += icon.getIconWidth() + getIconTextGap();
         }
-        g2.setColor(c[1]);
+        g2.setColor(s.text);
         g2.drawString(getText(), x, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
         g2.dispose();
+    }
+
+    private record StyleSpec(Color top, Color bottom, Color text, Color border, Color highlight) {
     }
 }

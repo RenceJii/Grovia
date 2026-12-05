@@ -16,6 +16,7 @@ public class Product implements Identifiable {
     private int stockQuantity;
     private int reorderLevel;
     private double memberDiscountPercent;
+    private boolean registered = true;
     private Supplier supplier;
 
     public Product() {
@@ -145,6 +146,14 @@ public class Product implements Identifiable {
 
     public void setSupplier(Supplier supplier) {
         this.supplier = supplier;
+    }
+
+    public boolean isRegistered() {
+        return registered;
+    }
+
+    public void setRegistered(boolean registered) {
+        this.registered = registered;
     }
 
     @Override

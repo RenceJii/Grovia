@@ -723,7 +723,7 @@ public class OrderForm extends FormPanel {
                 deliveryNote.setForeground(Theme.MUTED);
                 deliveryNote.setText("Recorded fee for " + a.getBarangay() + " (" + Format.km(a.getDistanceKm()) + ").");
             } else {
-                DeliveryQuote q = services.deliveries.quote(a, c != null && c.isMember());
+                DeliveryQuote q = services.deliveries.quote(a, c);
                 if (!q.isWithinServiceArea()) {
                     deliveryValue.setText("Not available");
                     deliveryNote.setForeground(Theme.DANGER);

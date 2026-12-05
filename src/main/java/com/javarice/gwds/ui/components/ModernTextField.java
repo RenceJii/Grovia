@@ -32,6 +32,8 @@ public class ModernTextField extends JTextField {
     public static final int ARC = Theme.ARC_CONTROL;
     /** Client property holding the animated focus amount (Float 0..1) on the painted component. */
     static final String FOCUS_AMOUNT = "grovia.focusAmount";
+    /** Optional client property overriding the focus border color on a specific field. */
+    public static final String FOCUS_COLOR = "grovia.focusColor";
 
     private String placeholder;
 
@@ -58,6 +60,7 @@ public class ModernTextField extends JTextField {
         c.setSelectionColor(Theme.ACCENT_TINT);
         c.setSelectedTextColor(Theme.TEXT);
         c.setDisabledTextColor(Theme.MUTED_LIGHT);
+        c.putClientProperty(FOCUS_AMOUNT, 0f);
         animateFocus(c);
     }
 
@@ -67,8 +70,8 @@ public class ModernTextField extends JTextField {
         t.addActionListener(e -> {
             JComponent host = host(c);
             float target = c.isFocusOwner() ? 1f : 0f;
-            float now = amount(host, target);
-            now += (target - now) * 0.35f;
+            float now = amount(host, 1f - target);
+            now += (target - now) * 0.25f;
             if (Math.abs(target - now) < 0.02f) {
                 now = target;
                 t.stop();
@@ -130,11 +133,13 @@ public class ModernTextField extends JTextField {
         boolean enabled = c.isEnabled();
         boolean invalid = enabled && Boolean.TRUE.equals(c.getClientProperty(FormPanel.INVALID));
         float f = enabled ? amount(c, focused ? 1f : 0f) : 0f;
+        Object customFocus = c.getClientProperty(FOCUS_COLOR);
+        Color focusColor = customFocus instanceof Color ? (Color) customFocus : Theme.FOCUS;
         RoundRectangle2D shape = new RoundRectangle2D.Float(0.5f, 0.5f, w, h, ARC, ARC);
         g2.setColor(enabled ? Color.WHITE : Theme.SURFACE_ALT);
         g2.fill(shape);
-        g2.setColor(invalid ? Theme.DANGER : ThemePalette.blend(Theme.BORDER, Theme.FOCUS, f));
-        g2.setStroke(new BasicStroke(invalid ? 1.5f : 1f));
+        g2.setColor(invalid ? Theme.DANGER : ThemePalette.blend(Theme.BORDER, focusColor, f));
+        g2.setStroke(new BasicStroke(invalid ? 1.5f : 1f + 0.5f * f));
         g2.draw(shape);
         g2.dispose();
     }

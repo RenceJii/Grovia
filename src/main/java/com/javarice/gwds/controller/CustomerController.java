@@ -76,7 +76,7 @@ public class CustomerController extends ModuleController<Customer> {
 
     @Override
     public List<String> filterOptions() {
-        return List.of("All memberships", "Members", "Non-members", "Pending Verification", "Denied");
+        return List.of("All memberships", "Members", "Non-members", "Pending Verification", "Denied", "Flagged (3+ Cancels)");
     }
 
     @Override
@@ -90,6 +90,8 @@ public class CustomerController extends ModuleController<Customer> {
                 return c.getMembershipStatus() == MembershipStatus.PENDING;
             case "Denied":
                 return c.getMembershipStatus() == MembershipStatus.DENIED;
+            case "Flagged (3+ Cancels)":
+                return c.isFlaggedForCancellations();
             default:
                 return true;
         }
@@ -101,16 +103,19 @@ public class CustomerController extends ModuleController<Customer> {
                 c.getMembershipStatus().toString())
                 .section("Contact")
                 .field("E-mail", c.getEmail())
+                .field("Linked Gmail", c.getGmailAddress())
                 .field("Contact number", c.getContactNumber())
-                .field("Business name", c.getBusinessName())
+                .field("Store / Business", c.getBusinessName())
                 .section("Address")
                 .field("Barangay", c.getBarangay() == null ? "" : c.getBarangay().getBarangay() + ", Cebu City")
                 .field("Street address", c.getDeliveryAddress())
-                .section("Membership")
-                .field("Status", c.getMembershipStatus().toString())
+                .section("Membership & Standing")
+                .field("Status", c.getMembershipStatus().toString() + " (" + c.getMembershipTier() + ")")
                 .field("Supporting documents", c.getMembershipDocuments())
                 .field("Reviewed by", c.getMembershipReviewedBy())
-                .field("Orders on record", String.valueOf(services.customers.orderCount(c)));
+                .field("Orders on record", String.valueOf(services.customers.orderCount(c)))
+                .field("Consecutive cancellations", String.valueOf(c.getConsecutiveCancellations()))
+                .field("Warning notice", c.getWarningNotice());
     }
 
     @Override
@@ -138,7 +143,21 @@ public class CustomerController extends ModuleController<Customer> {
                 new ExtraAction<>("Approve Membership", AppButton.Variant.PRIMARY,
                         c -> c.getMembershipStatus() == MembershipStatus.PENDING, this::approve),
                 new ExtraAction<>("Deny", AppButton.Variant.SECONDARY,
-                        c -> c.getMembershipStatus() == MembershipStatus.PENDING, this::deny));
+                        c -> c.getMembershipStatus() == MembershipStatus.PENDING, this::deny),
+                new ExtraAction<>("Send Warning Notice", AppButton.Variant.DANGER,
+                        Customer::isFlaggedForCancellations, this::warnClient));
+    }
+
+    private String warnClient(Window owner, Customer c) throws ValidationException {
+        String defaultMsg = "Notice: Your account has " + c.getConsecutiveCancellations()
+                + " consecutive cancelled orders. Repeated cancellations may restrict ordering privileges.";
+        String msg = javax.swing.JOptionPane.showInputDialog(owner,
+                "Send Admin Warning Notice to " + c.getFullName() + ":", defaultMsg);
+        if (msg == null) {
+            return null;
+        }
+        services.customers.sendWarningNotice(c.getId(), services.administrators.currentAdministrator(), msg);
+        return "Warning notice sent to " + c.getFullName() + ".";
     }
 
     private String approve(Window owner, Customer c) throws ValidationException {

@@ -9,24 +9,27 @@ import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Product;
-import com.javarice.gwds.model.RestockTransaction;
+import com.javarice.gwds.model.Rider;
+import com.javarice.gwds.model.RiderStatus;
 import com.javarice.gwds.model.Supplier;
 import com.javarice.gwds.service.Services;
+import com.javarice.gwds.service.ValidationException;
 import com.javarice.gwds.ui.common.Refreshable;
 import com.javarice.gwds.ui.components.AppButton;
 import com.javarice.gwds.ui.components.BarChart;
 import com.javarice.gwds.ui.components.Card;
+import com.javarice.gwds.ui.components.Dialogs;
 import com.javarice.gwds.ui.components.Glyphs;
 import com.javarice.gwds.ui.components.Logos;
 import com.javarice.gwds.ui.components.ProductImages;
-import com.javarice.gwds.ui.components.StatusBadge;
 import com.javarice.gwds.ui.components.Responsive;
+import com.javarice.gwds.ui.components.StatusBadge;
+import com.javarice.gwds.ui.components.Toast;
 import com.javarice.gwds.ui.table.Column;
 import com.javarice.gwds.ui.table.FitTable;
 import com.javarice.gwds.ui.table.RecordTableModel;
 import com.javarice.gwds.ui.table.TableStyler;
 import com.javarice.gwds.ui.theme.Theme;
-import com.javarice.gwds.ui.theme.ThemePalette;
 import com.javarice.gwds.util.Format;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -47,15 +50,19 @@ import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
@@ -63,29 +70,37 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.KeyStroke;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Overview of sales, open orders, stock, top products, memberships and suppliers, computed
- * from the in-memory collections each time the page is shown.
+ * Administrator Platform Oversight Dashboard:
+ * - Total platform money & per-supplier sales breakdowns
+ * - Total registered suppliers & active vs. inactive company usage metrics
+ * - Dynamic "Needs Attention" feed (inactive riders + clients with >= 3 consecutive cancellations)
  */
 public class DashboardPanel extends JPanel implements Refreshable {
 
+    public record SupplierSalesRow(Supplier supplier, String companyStatus, int productsCount,
+                                   int orderCount, int unitsSold, double totalSales) {
+    }
+
     private final Services services;
     private final Consumer<String> navigator;
-    private final StatCard inTransit = new StatCard("Out for delivery", "deliveries");
-    private final StatCard customers = new StatCard("Customers", "customers");
-    private final StatCard pending = new StatCard("Membership reviews", "alert");
-    private final StatCard suppliersCard = new StatCard("Suppliers", "suppliers");
+    private final StatCard suppliersCard = new StatCard("Registered Suppliers", "suppliers");
+    private final StatCard companyUsageCard = new StatCard("Company Usage", "products");
+    private final StatCard inTransit = new StatCard("Out for Delivery", "deliveries");
+    private final StatCard customers = new StatCard("Customers & Reviews", "customers");
     private final BarChart salesChart = new BarChart(false, Format::peso);
-    private final BarChart categoryChart = new BarChart(true, Format::peso);
-    private final RecordTableModel<Product> lowStock;
+    private final BarChart supplierRevenueChart = new BarChart(true, Format::peso);
+    private final RecordTableModel<SupplierSalesRow> supplierSalesModel;
     private final JLabel greeting = new JLabel();
     private final JLabel summary = new JLabel();
     private final JLabel salesValue = new JLabel("-");
@@ -93,7 +108,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
     private final JLabel openCount = new JLabel("-");
     private final JPanel openList = new JPanel();
     private final JPanel attention = new JPanel();
-    private final JLabel inventoryNote = new JLabel(" ");
+    private final JLabel supplierUsageNote = new JLabel(" ");
     private final JPanel topProducts = new JPanel(new GridLayout(1, 3, 14, 0));
     private final JPanel logoStrip = new JPanel(new GridLayout(0, 9, 12, 12));
 
@@ -103,14 +118,14 @@ public class DashboardPanel extends JPanel implements Refreshable {
         setLayout(new BorderLayout());
         setOpaque(false);
 
-        lowStock = new RecordTableModel<>(List.of(
-                Column.<Product>text("Product", 170, Product::getName),
-                Column.<Product>of("In stock", Column.Kind.INTEGER, 70, Product::getStockQuantity),
-                Column.<Product>text("Unit", 120, Product::getUnit),
-                Column.<Product>of("Reorder at", Column.Kind.INTEGER, 80, Product::getReorderLevel),
-                Column.<Product>text("Supplier", 200, p -> p.getSupplier().getCompanyName()),
-                Column.<Product>text("Supplier phone", 120, p -> p.getSupplier().getContactNumber()),
-                Column.<Product>of("Status", Column.Kind.STATUS, 120, Product::getStockStatus)));
+        supplierSalesModel = new RecordTableModel<>(List.of(
+                Column.<SupplierSalesRow>text("Supplier Company", 220, r -> r.supplier().getCompanyName()),
+                Column.<SupplierSalesRow>text("Category", 150, r -> r.supplier().getCategory()),
+                Column.<SupplierSalesRow>of("Company Status", Column.Kind.STATUS, 120, SupplierSalesRow::companyStatus),
+                Column.<SupplierSalesRow>of("Products", Column.Kind.INTEGER, 80, SupplierSalesRow::productsCount),
+                Column.<SupplierSalesRow>of("Orders", Column.Kind.INTEGER, 75, SupplierSalesRow::orderCount),
+                Column.<SupplierSalesRow>of("Units Sold", Column.Kind.INTEGER, 85, SupplierSalesRow::unitsSold),
+                Column.<SupplierSalesRow>of("Total Sales", Column.Kind.CURRENCY, 130, SupplierSalesRow::totalSales)));
 
         Page page = new Page();
         page.setLayout(new BoxLayout(page, BoxLayout.Y_AXIS));
@@ -121,24 +136,27 @@ public class DashboardPanel extends JPanel implements Refreshable {
         page.add(Box.createVerticalStrut(22));
         page.add(row(mainRow()));
         page.add(Box.createVerticalStrut(Theme.SPACE_MD));
-        page.add(row(tableCard("Low stock: reorder these", "At or below their reorder level, lowest stock first",
-                lowStock, "restocks", "Record Restock")));
+        page.add(row(tableCard("Supplier sales breakdown",
+                "Individual supplier revenue, order volume, and active company status",
+                supplierSalesModel, "suppliers", "Manage Suppliers")));
         page.add(Box.createVerticalStrut(Theme.SPACE_MD));
+
         JPanel stats = new JPanel(new GridLayout(1, 4, Theme.SPACE_MD, Theme.SPACE_MD));
         stats.setOpaque(false);
         Responsive.onWidth(stats, w -> {
             stats.setLayout(new GridLayout(0, w < 1000 ? 2 : 4, Theme.SPACE_MD, Theme.SPACE_MD));
             stats.revalidate();
         });
-        for (StatCard c : new StatCard[]{inTransit, customers, pending, suppliersCard}) {
+        for (StatCard c : new StatCard[]{suppliersCard, companyUsageCard, inTransit, customers}) {
             stats.add(c);
         }
         page.add(row(stats));
         page.add(Box.createVerticalStrut(Theme.SPACE_MD));
+
         JPanel middle = new JPanel(new GridLayout(1, 2, Theme.SPACE_MD, 0));
         middle.setOpaque(false);
         middle.add(topProductsCard());
-        middle.add(chartCard("Inventory value by category", inventoryNote, categoryChart, 250));
+        middle.add(chartCard("Top suppliers by revenue", supplierUsageNote, supplierRevenueChart, 250));
         page.add(row(middle));
         page.add(Box.createVerticalStrut(Theme.SPACE_MD));
         page.add(row(supplierCard()));
@@ -153,7 +171,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         refresh();
     }
 
-    /** Full-width section whose height follows its current content (BoxLayout would otherwise stretch or clip it). */
     private static JComponent row(JComponent c) {
         JPanel wrap = new JPanel(new BorderLayout()) {
             @Override
@@ -187,21 +204,21 @@ public class DashboardPanel extends JPanel implements Refreshable {
         actions.setOpaque(false);
         AppButton reviews = new AppButton("Review Memberships", AppButton.Variant.SECONDARY);
         reviews.addActionListener(e -> navigator.accept("customers"));
-        AppButton restock = new AppButton("Record Restock", AppButton.Variant.SECONDARY);
-        restock.setIcon(Glyphs.of("restocks", Theme.TEXT, 16));
-        restock.addActionListener(e -> navigator.accept("restocks"));
-        AppButton newOrder = new AppButton("New Order", AppButton.Variant.ACCENT);
-        newOrder.setIcon(Glyphs.of("plus", Theme.PRIMARY, 16));
-        newOrder.addActionListener(e -> navigator.accept("orders"));
+        AppButton suppliersBtn = new AppButton("Manage Suppliers", AppButton.Variant.SECONDARY);
+        suppliersBtn.setIcon(Glyphs.of("suppliers", Theme.TEXT, 16));
+        suppliersBtn.addActionListener(e -> navigator.accept("suppliers"));
+        AppButton ridersBtn = new AppButton("Riders Oversight", AppButton.Variant.ACCENT);
+        ridersBtn.setIcon(Glyphs.of("rider", Theme.PRIMARY, 16));
+        ridersBtn.addActionListener(e -> navigator.accept("riders"));
         actions.add(reviews);
-        actions.add(restock);
-        actions.add(newOrder);
+        actions.add(suppliersBtn);
+        actions.add(ridersBtn);
+
         JPanel actionWrap = new JPanel(new BorderLayout());
         actionWrap.setOpaque(false);
         actionWrap.add(actions, BorderLayout.SOUTH);
         head.add(text, BorderLayout.CENTER);
         head.add(actionWrap, BorderLayout.EAST);
-        // narrow window: move the action buttons below the greeting instead of truncating it
         Responsive.onWidth(head, w -> {
             boolean stack = text.getPreferredSize().width + actionWrap.getPreferredSize().width + 40 > w;
             BorderLayout bl = (BorderLayout) head.getLayout();
@@ -228,15 +245,15 @@ public class DashboardPanel extends JPanel implements Refreshable {
         Runnable[] wide = new Runnable[2];
         wide[0] = () -> {
             grid.removeAll();
-            grid.add(sales, gbc(0, 0, 1, 2.2, new Insets(0, 0, 0, Theme.SPACE_MD)));
-            grid.add(open, gbc(1, 0, 1, 1.35, new Insets(0, 0, 0, Theme.SPACE_MD)));
-            grid.add(side, gbc(2, 0, 1, 1.0, new Insets(0, 0, 0, 0)));
+            grid.add(sales, gbc(0, 0, 1, 2.0, new Insets(0, 0, 0, Theme.SPACE_MD)));
+            grid.add(open, gbc(1, 0, 1, 1.2, new Insets(0, 0, 0, Theme.SPACE_MD)));
+            grid.add(side, gbc(2, 0, 1, 1.35, new Insets(0, 0, 0, 0)));
         };
         wide[1] = () -> {
             grid.removeAll();
             grid.add(sales, gbc(0, 0, 2, 1, new Insets(0, 0, Theme.SPACE_MD, 0)));
-            grid.add(open, gbc(0, 1, 1, 1.3, new Insets(0, 0, 0, Theme.SPACE_MD)));
-            grid.add(side, gbc(1, 1, 1, 1, new Insets(0, 0, 0, 0)));
+            grid.add(open, gbc(0, 1, 1, 1.1, new Insets(0, 0, 0, Theme.SPACE_MD)));
+            grid.add(side, gbc(1, 1, 1, 1.25, new Insets(0, 0, 0, 0)));
         };
         wide[0].run();
         boolean[] narrow = {false};
@@ -265,17 +282,19 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
     private JComponent salesCard() {
         Card card = new Card(new BorderLayout(0, 10), 22);
+        card.setAccentBar(Theme.ACCENT);
         JPanel top = new JPanel();
         top.setOpaque(false);
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-        JLabel label = new JLabel("Total sales revenue");
+        JLabel label = new JLabel("Total platform money (gross revenue)");
         label.setFont(Theme.font(Font.PLAIN, 13));
         label.setForeground(Theme.MUTED);
+        salesValue.setName("admin.platformTotal");
         salesValue.setFont(Theme.mono(Font.BOLD, 34));
         salesValue.setForeground(Theme.TEXT);
         JPanel chipRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         chipRow.setOpaque(false);
-        JLabel in = new JLabel("in the  ");
+        JLabel in = new JLabel("7-day trend  ");
         in.setFont(Theme.font(Font.PLAIN, 12));
         in.setForeground(Theme.MUTED);
         chipRow.add(in);
@@ -296,19 +315,20 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
     private JComponent openOrdersCard() {
         Card card = new Card(new BorderLayout(0, 10), 20);
+        card.setAccentBar(Theme.BRAND);
         JPanel head = new JPanel();
         head.setOpaque(false);
         head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
         openCount.setFont(Theme.mono(Font.BOLD, 26));
         openCount.setForeground(Theme.TEXT);
-        JLabel l = new JLabel("Open orders");
+        JLabel l = new JLabel("Open platform orders");
         l.setFont(Theme.font(Font.PLAIN, 13));
         l.setForeground(Theme.MUTED);
         head.add(openCount);
         head.add(l);
         openList.setOpaque(false);
         openList.setLayout(new BoxLayout(openList, BoxLayout.Y_AXIS));
-        AppButton all = new AppButton("All Orders", AppButton.Variant.GHOST);
+        AppButton all = new AppButton("All Orders", AppButton.Variant.GHOST).compact();
         all.addActionListener(e -> navigator.accept("orders"));
         JPanel foot = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         foot.setOpaque(false);
@@ -319,7 +339,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         return card;
     }
 
-    /** One row of the open-orders list: code, customer, status pill and avatar initials. */
     private JComponent orderRow(Order o) {
         JPanel r = new JPanel(new BorderLayout(10, 0));
         r.setOpaque(false);
@@ -339,8 +358,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         text.add(who);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
         right.setOpaque(false);
-        StatusBadge pill = new StatusBadge(o.getStatus().toString());
-        right.add(pill);
+        right.add(new StatusBadge(o.getStatus().toString()));
         right.add(new Avatar(Logos.initials(o.getCustomer().getFullName())));
         r.add(text, BorderLayout.CENTER);
         r.add(right, BorderLayout.EAST);
@@ -352,38 +370,124 @@ public class DashboardPanel extends JPanel implements Refreshable {
                 navigator.accept("orders");
             }
         });
-        r.getAccessibleContext().setAccessibleName(o.getCode() + ", " + o.getCustomer().getFullName() + ", " + o.getStatus());
         return r;
     }
 
-    /** What is waiting on someone right now; each line opens the page where it is resolved. */
+    /** Dynamic Needs Attention alert feed: inactive riders, abusive clients, and pending reviews. */
     private JComponent attentionCard() {
         Card card = new Card(new BorderLayout(0, 10), 20);
-        card.add(heading("Needs attention", "Work waiting on someone, right now"), BorderLayout.NORTH);
+        card.setAccentBar(Theme.WARNING);
+        card.add(heading("Needs attention", "Inactive riders, flagged clients & pending platform items"), BorderLayout.NORTH);
+        attention.setName("admin.needsAttention");
         attention.setOpaque(false);
         attention.setLayout(new BoxLayout(attention, BoxLayout.Y_AXIS));
-        card.add(attention, BorderLayout.CENTER);
+        JScrollPane sp = new JScrollPane(attention);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
+        sp.getVerticalScrollBar().setUnitIncrement(16);
+        sp.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        card.add(sp, BorderLayout.CENTER);
         return card;
+    }
+
+    private void addInactiveRiderAlert(Rider r) {
+        long days = Math.max(0, ChronoUnit.DAYS.between(r.getStatusUpdatedAt(), LocalDateTime.now()));
+        String alertText = r.getFullName() + ", Inactive for " + days + " days, " + r.getStatus();
+
+        JPanel row = new JPanel(new BorderLayout(10, 0));
+        row.setOpaque(false);
+        row.setBorder(new EmptyBorder(6, 4, 6, 4));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        StatusBadge badge = new StatusBadge(r.getStatus().toString());
+        JPanel text = new JPanel();
+        text.setOpaque(false);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        JLabel t = new JLabel(alertText);
+        t.setFont(Theme.font(Font.BOLD, 12));
+        t.setForeground(Theme.DANGER);
+        JLabel h = new JLabel("Rider availability alert • Click to inspect riders");
+        h.setFont(Theme.font(Font.PLAIN, 11));
+        h.setForeground(Theme.MUTED);
+        text.add(t);
+        text.add(h);
+        row.add(text, BorderLayout.CENTER);
+        row.add(badge, BorderLayout.EAST);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height + 6));
+        clickable(row, "riders", alertText);
+        attention.add(row);
+    }
+
+    private void addFlaggedClientAlert(Customer c) {
+        JPanel row = new JPanel(new BorderLayout(8, 0));
+        row.setOpaque(false);
+        row.setBorder(new EmptyBorder(6, 4, 6, 4));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+
+        JPanel text = new JPanel();
+        text.setOpaque(false);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        JLabel t = new JLabel(c.getFullName() + " — " + c.getConsecutiveCancellations() + " consecutive cancellations");
+        t.setFont(Theme.font(Font.BOLD, 12));
+        t.setForeground(Theme.DANGER);
+        String sub = c.getWarningSentAt() != null
+                ? "Warning notice sent " + Format.dateTime(c.getWarningSentAt())
+                : "Abusive cancellation threshold (>= 3) reached";
+        JLabel h = new JLabel(sub);
+        h.setFont(Theme.font(Font.PLAIN, 11));
+        h.setForeground(Theme.MUTED);
+        text.add(t);
+        text.add(h);
+
+        AppButton warn = new AppButton(c.getWarningSentAt() != null ? "Resend Warning" : "Send Warning Notice",
+                AppButton.Variant.DANGER).compact();
+        warn.setName("admin.warnClient." + c.getId());
+        warn.addActionListener(e -> sendWarningToClient(c));
+
+        JPanel warnWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 2));
+        warnWrap.setOpaque(false);
+        warnWrap.add(warn);
+        row.add(text, BorderLayout.CENTER);
+        row.add(warnWrap, BorderLayout.EAST);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(44, row.getPreferredSize().height + 6)));
+        attention.add(row);
+    }
+
+    private void sendWarningToClient(Customer c) {
+        String defaultMsg = "Warning: Your account has " + c.getConsecutiveCancellations()
+                + " consecutive cancelled orders. Further cancellations may result in account suspension.";
+        String msg = JOptionPane.showInputDialog(SwingUtilities.getWindowAncestor(this),
+                "Send Admin Warning Notice to " + c.getFullName() + ":", defaultMsg);
+        if (msg == null) {
+            return;
+        }
+        try {
+            services.customers.sendWarningNotice(c.getId(), services.administrators.currentAdministrator(), msg);
+            refresh();
+            Toast.success(this, "Warning notice sent to " + c.getFullName() + ".");
+        } catch (ValidationException ex) {
+            Dialogs.error(SwingUtilities.getWindowAncestor(this), "Send Warning Notice", ex.getMessage());
+        }
     }
 
     private void attentionRow(long count, String what, String next, String page) {
         JPanel r = new JPanel(new BorderLayout(12, 0));
         r.setOpaque(false);
-        r.setBorder(new EmptyBorder(7, 4, 7, 4));
+        r.setBorder(new EmptyBorder(6, 4, 6, 4));
         r.setAlignmentX(LEFT_ALIGNMENT);
         JLabel n = new JLabel(String.valueOf(count));
-        n.setFont(Theme.mono(Font.BOLD, 20));
+        n.setFont(Theme.mono(Font.BOLD, 18));
         n.setForeground(count > 0 ? Theme.TEXT : Theme.PLACEHOLDER);
-        n.setPreferredSize(new Dimension(34, 26));
+        n.setPreferredSize(new Dimension(32, 24));
         n.setHorizontalAlignment(SwingConstants.RIGHT);
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
         JLabel t = new JLabel(what);
-        t.setFont(Theme.font(Font.BOLD, 13));
+        t.setFont(Theme.font(Font.BOLD, 12));
         t.setForeground(count > 0 ? Theme.TEXT : Theme.MUTED);
         JLabel h = new JLabel(count > 0 ? next : "Nothing waiting");
-        h.setFont(Theme.font(Font.PLAIN, 12));
+        h.setFont(Theme.font(Font.PLAIN, 11));
         h.setForeground(Theme.MUTED);
         text.add(t);
         text.add(h);
@@ -394,7 +498,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         attention.add(r);
     }
 
-    /** Mouse and keyboard (Tab, then Enter or Space) open a page; focus shows a violet ring. */
     private void clickable(JComponent c, String page, String name) {
         c.setFocusable(true);
         c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -428,7 +531,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         });
     }
 
-    /** Border that draws a violet ring around its component while it has keyboard focus. */
     private static final class FocusRing extends javax.swing.border.AbstractBorder {
         private final JComponent owner;
 
@@ -474,13 +576,12 @@ public class DashboardPanel extends JPanel implements Refreshable {
 
     private JComponent topProductsCard() {
         Card card = new Card(new BorderLayout(0, 16), 20);
-        card.add(heading("Top 3 products", "By quantity sold, cancelled orders excluded"), BorderLayout.NORTH);
+        card.add(heading("Top 3 products", "By quantity sold across platform, cancelled orders excluded"), BorderLayout.NORTH);
         topProducts.setOpaque(false);
         card.add(topProducts, BorderLayout.CENTER);
         return card;
     }
 
-    // gold for #1, then cobalt slate and cobalt; never white on yellow
     private static final Color[] TILE_COLORS = {Theme.ACCENT, Theme.BRAND, Theme.CHART};
 
     private JComponent productTile(int rank, Product p, int sold) {
@@ -509,10 +610,9 @@ public class DashboardPanel extends JPanel implements Refreshable {
                     int s = Math.min(64, Math.min(w, h) - 40);
                     Glyphs.of("products", rank == 1 ? Theme.TEXT : Color.WHITE, s).paintIcon(this, g2, (w - s) / 2, (h - s) / 2 + 6);
                 }
-                // rank badge (the tiles are a ranking, so the number is information)
                 g2.setColor(Color.WHITE);
                 g2.fillRoundRect(10, 10, 28, 28, 10, 10);
-                g2.setColor(Theme.BORDER); // keeps the badge visible on light photos
+                g2.setColor(Theme.BORDER);
                 g2.drawRoundRect(10, 10, 27, 27, 10, 10);
                 g2.setColor(Theme.TEXT);
                 g2.setFont(Theme.display(15));
@@ -557,7 +657,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         Card card = new Card(new BorderLayout(0, 12), 20);
         JPanel head = new JPanel(new BorderLayout());
         head.setOpaque(false);
-        AppButton open = new AppButton(link, AppButton.Variant.GHOST);
+        AppButton open = new AppButton(link, AppButton.Variant.GHOST).compact();
         open.addActionListener(e -> navigator.accept(page));
         head.add(heading(title, subtitle), BorderLayout.CENTER);
         head.add(open, BorderLayout.EAST);
@@ -577,9 +677,9 @@ public class DashboardPanel extends JPanel implements Refreshable {
         Card card = new Card(new BorderLayout(0, 16), 20);
         JPanel head = new JPanel(new BorderLayout());
         head.setOpaque(false);
-        head.add(heading("Our Cebu suppliers", "Meat, produce, seafood, pantry and dairy partners. Select a logo to open the supplier list."),
+        head.add(heading("Registered Cebu suppliers", "Select any supplier tile to manage verification and profile details."),
                 BorderLayout.CENTER);
-        AppButton open = new AppButton("Manage Suppliers", AppButton.Variant.GHOST);
+        AppButton open = new AppButton("Manage Suppliers", AppButton.Variant.GHOST).compact();
         open.addActionListener(e -> navigator.accept("suppliers"));
         head.add(open, BorderLayout.EAST);
         logoStrip.setOpaque(false);
@@ -628,7 +728,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
                 }
             }
         };
-        // keyboard: Tab reaches each tile, Enter or Space opens the supplier list
         tile.setFocusable(true);
         tile.addFocusListener(new java.awt.event.FocusAdapter() {
             @Override
@@ -656,7 +755,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         tile.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
         tile.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("SPACE"), "open");
         tile.getActionMap().put("open", open);
-        tile.getAccessibleContext().setAccessibleName(s.getCompanyName() + ", " + s.getCategory() + " supplier. Opens the supplier list.");
+        tile.getAccessibleContext().setAccessibleName(s.getCompanyName() + ", " + s.getCategory() + " supplier.");
         tile.setOpaque(false);
         tile.setBorder(new EmptyBorder(10, 6, 8, 6));
         tile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -678,7 +777,7 @@ public class DashboardPanel extends JPanel implements Refreshable {
         List<Order> orders = services.orders.findAll();
         List<Order> valid = orders.stream().filter(o -> o.getStatus() != OrderStatus.CANCELLED).collect(Collectors.toList());
 
-        // sales, last 7 days
+        // Platform revenue: total platform money + 7-day trend
         Map<String, Double> perDay = new LinkedHashMap<>();
         DateTimeFormatter dayFmt = DateTimeFormatter.ofPattern("EEE d");
         double week = 0;
@@ -688,18 +787,18 @@ public class DashboardPanel extends JPanel implements Refreshable {
             week += total;
             perDay.put(i == 0 ? "Today" : day.format(dayFmt), total);
         }
-        salesChart.setData(perDay);
-        salesValue.setText(Format.peso(week));
         double allTime = valid.stream().mapToDouble(Order::getTotalAmount).sum();
-        salesCaption.setText(Format.peso(allTime) + " across " + valid.size() + " orders to date");
+        salesChart.setData(perDay);
+        salesValue.setText(Format.peso(allTime));
+        salesCaption.setText(Format.peso(week) + " in past 7 days across " + valid.size() + " valid orders");
 
-        // open orders
+        // Open orders
         List<Order> openOrders = orders.stream().filter(o -> o.getStatus().isEditable())
                 .sorted(Comparator.comparing(Order::getOrderDate).reversed()).collect(Collectors.toList());
         openCount.setText(String.valueOf(openOrders.size()));
         openList.removeAll();
         if (openOrders.isEmpty()) {
-            JLabel none = new JLabel("No open orders. New orders appear here until they are delivered.");
+            JLabel none = new JLabel("No open orders. New orders appear here until fulfilled.");
             none.setFont(Theme.font(Font.PLAIN, 12));
             none.setForeground(Theme.MUTED);
             openList.add(none);
@@ -710,42 +809,92 @@ public class DashboardPanel extends JPanel implements Refreshable {
         openList.revalidate();
         openList.repaint();
 
-        // stock
-        List<Product> all = services.products.findAll();
-        long low = all.stream().filter(Product::isLowStock).count();
-        double value = all.stream().mapToDouble(p -> p.getStockQuantity() * p.getWholesalePrice()).sum();
-        inventoryNote.setText("Stock on hand at wholesale price: " + Format.peso(value) + " in " + all.size() + " products");
+        // Per-supplier sales & company usage metrics
+        List<Supplier> sups = services.suppliers.findAll();
+        List<Product> allProducts = services.products.findAll();
+        Map<Supplier, Double> salesBySupplier = new HashMap<>();
+        Map<Supplier, Integer> unitsBySupplier = new HashMap<>();
+        Map<Supplier, Set<Integer>> ordersBySupplier = new HashMap<>();
+        for (Order o : valid) {
+            for (OrderItem it : o.getItems()) {
+                if (it.getProduct() != null && it.getProduct().getSupplier() != null) {
+                    Supplier sp = it.getProduct().getSupplier();
+                    salesBySupplier.merge(sp, it.getLineTotal(), Double::sum);
+                    unitsBySupplier.merge(sp, it.getQuantity(), Integer::sum);
+                    ordersBySupplier.computeIfAbsent(sp, k -> new HashSet<>()).add(o.getId());
+                }
+            }
+        }
 
-        // small stats
+        List<SupplierSalesRow> supplierRows = new ArrayList<>();
+        int activeCompanies = 0;
+        for (Supplier sp : sups) {
+            int prodCount = (int) allProducts.stream().filter(p -> p.getSupplier() == sp && p.isRegistered()).count();
+            int ordCount = ordersBySupplier.getOrDefault(sp, Set.of()).size();
+            int units = unitsBySupplier.getOrDefault(sp, 0);
+            double rev = Math.round(salesBySupplier.getOrDefault(sp, 0.0) * 100.0) / 100.0;
+            boolean activeCompany = sp.isVerified() && (prodCount > 0 || ordCount > 0);
+            if (activeCompany) {
+                activeCompanies++;
+            }
+            supplierRows.add(new SupplierSalesRow(sp, activeCompany ? "Active" : "Inactive", prodCount, ordCount, units, rev));
+        }
+        supplierRows.sort(Comparator.comparingDouble(SupplierSalesRow::totalSales).reversed());
+        supplierSalesModel.setRows(supplierRows);
+
+        int inactiveCompanies = sups.size() - activeCompanies;
+        long verifiedCount = sups.stream().filter(Supplier::isVerified).count();
+        suppliersCard.set(String.valueOf(sups.size()), verifiedCount + " verified, " + (sups.size() - verifiedCount) + " unverified");
+        int usagePct = sups.isEmpty() ? 0 : (int) Math.round(activeCompanies * 100.0 / sups.size());
+        companyUsageCard.set(activeCompanies + " / " + sups.size(), inactiveCompanies + " inactive (" + usagePct + "% active)");
+        supplierUsageNote.setText(activeCompanies + " active vs. " + inactiveCompanies + " inactive supplier companies");
+
+        Map<String, Double> topSupplierChart = supplierRows.stream()
+                .limit(7)
+                .collect(Collectors.toMap(
+                        r -> r.supplier().getCompanyName(),
+                        SupplierSalesRow::totalSales,
+                        (a, b) -> a,
+                        LinkedHashMap::new));
+        supplierRevenueChart.setData(topSupplierChart);
+
+        // Deliveries & customers stats
         List<Delivery> deliveries = services.deliveries.findAll();
         long transit = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY).count();
         long waiting = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.PENDING).count();
         inTransit.set(String.valueOf(transit), waiting + " awaiting dispatch");
+
         List<Customer> cs = services.customers.findAll();
         long members = cs.stream().filter(Customer::isMember).count();
-        customers.set(String.valueOf(cs.size()), members + " members, " + (cs.size() - members) + " non-members");
         long pend = cs.stream().filter(c -> c.getMembershipStatus() == MembershipStatus.PENDING).count();
-        pending.set(String.valueOf(pend), pend == 0 ? "No applications waiting" : "Applications awaiting approval");
-        List<Supplier> sups = services.suppliers.findAll();
-        long verified = sups.stream().filter(Supplier::isVerified).count();
-        LocalDate since = LocalDate.now().minusDays(30);
-        double spend = services.restocks.findAll().stream().filter(r -> !r.getRestockDate().isBefore(since))
-                .mapToDouble(RestockTransaction::getRestockCost).sum();
-        suppliersCard.set(String.valueOf(sups.size()), verified + " verified, " + Format.peso(spend) + " restocked in 30 days");
+        customers.set(String.valueOf(cs.size()), members + " members, " + pend + " pending review");
 
-        // needs attention
+        // Dynamic "Needs Attention" Alert Feed
+        attention.removeAll();
+        List<Rider> inactiveRiders = services.riders.findAll().stream()
+                .filter(r -> r.getStatus() != RiderStatus.ACTIVE)
+                .collect(Collectors.toList());
+        for (Rider r : inactiveRiders) {
+            addInactiveRiderAlert(r);
+        }
+        List<Customer> flaggedClients = services.customers.flaggedForCancellations();
+        for (Customer c : flaggedClients) {
+            addFlaggedClientAlert(c);
+        }
         long notStarted = orders.stream().filter(o -> o.getStatus() == OrderStatus.PENDING).count();
         long noRider = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.PENDING && !d.hasDispatch()
                 && d.getOrder().getStatus() != OrderStatus.CANCELLED).count();
-        attention.removeAll();
-        attentionRow(notStarted, "Pending orders not started", "Waiting for their supplier to start preparing", "orders");
-        attentionRow(noRider, "Deliveries without a rider", "Assign a rider so they can go out", "deliveries");
-        attentionRow(low, "Products low or out of stock", "Listed below; record the restock when stock arrives", "restocks");
-        attentionRow(pend, "Membership applications", "Approve or deny them on the Customers page", "customers");
+        int unreadSupMsgs = services.chat.totalUnreadCount(services.administrators.currentAdministrator());
+        if (unreadSupMsgs > 0) {
+            attentionRow(unreadSupMsgs, "Unread supplier messages", "Open Messages to reply to supplier", "chat");
+        }
+        attentionRow(notStarted, "Pending orders not started", "Waiting for supplier preparation", "orders");
+        attentionRow(noRider, "Deliveries without a rider", "Assign a rider before dispatch", "deliveries");
+        attentionRow(pend, "Membership applications", "Approve or deny on the Customers page", "customers");
         attention.revalidate();
         attention.repaint();
 
-        // top 3 products by quantity sold
+        // Top 3 products sold (platform analytics)
         Map<Product, Integer> sold = new HashMap<>();
         for (Order o : valid) {
             for (OrderItem it : o.getItems()) {
@@ -769,18 +918,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         topProducts.revalidate();
         topProducts.repaint();
 
-        // category chart and low stock
-        Map<String, Double> byCategory = new TreeMap<>();
-        for (Product p : all) {
-            byCategory.merge(p.getCategory(), p.getStockQuantity() * p.getWholesalePrice(), Double::sum);
-        }
-        Map<String, Double> topCategories = byCategory.entrySet().stream()
-                .sorted(Map.Entry.<String, Double>comparingByValue().reversed()).limit(7)
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new));
-        categoryChart.setData(topCategories);
-        lowStock.setRows(all.stream().filter(Product::isLowStock)
-                .sorted(Comparator.comparingInt(Product::getStockQuantity)).collect(Collectors.toList()));
-
         logoStrip.removeAll();
         for (Supplier s : sups) {
             logoStrip.add(logoTile(s));
@@ -792,8 +929,9 @@ public class DashboardPanel extends JPanel implements Refreshable {
         String part = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
         String first = admin == null ? "" : ", " + admin.getFullName().split(" ")[0];
         greeting.setText(part + first);
-        summary.setText(count(openOrders.size(), "open order") + ", " + count((int) low, "product") + " low on stock and "
-                + count((int) pend, "membership review") + " waiting.");
+        summary.setText(count(inactiveRiders.size(), "inactive rider") + ", "
+                + count(flaggedClients.size(), "flagged client") + ", and "
+                + count((int) pend, "membership review") + ".");
         revalidate();
         repaint();
     }
@@ -802,9 +940,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         return n + " " + noun + (n == 1 ? "" : "s");
     }
 
-    // ---------------------------------------------------------------- small parts
-
-    /** Grey rounded chip, like "past 7 days" in the sales card. */
     private static final class SoftChip extends JComponent {
         private final String text;
 
@@ -833,7 +968,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         }
     }
 
-    /** Round avatar with initials. */
     private static final class Avatar extends JComponent {
         private final String initials;
 
@@ -858,7 +992,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         }
     }
 
-    /** Scroll content that always fits the viewport width (no horizontal scrolling). */
     private static final class Page extends JPanel implements Scrollable {
         @Override
         public Dimension getPreferredScrollableViewportSize() {
@@ -886,7 +1019,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         }
     }
 
-    /** Compact KPI card: lavender icon badge, label, large value and a caption. */
     static final class StatCard extends Card {
         private final JLabel value = new JLabel("-");
         private final JLabel caption = new JLabel(" ");
@@ -930,7 +1062,6 @@ public class DashboardPanel extends JPanel implements Refreshable {
         void set(String v, String c) {
             value.setText(v);
             caption.setText(c);
-            // the badge is decorative; screen readers get the card as one readable sentence
             getAccessibleContext().setAccessibleName(title + ": " + v + (c == null || c.isBlank() ? "" : ", " + c));
         }
     }

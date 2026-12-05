@@ -107,7 +107,7 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         header.add(addWrap, BorderLayout.EAST);
 
         // ---------- toolbar
-        Card toolbar = new Card(new BorderLayout(12, 0), 10);
+        Card toolbar = new Card(new BorderLayout(12, 0), 12);
         JPanel leftTools = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         leftTools.setOpaque(false);
         search = new SearchField(controller.searchPlaceholder());
@@ -407,6 +407,17 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         JDialog dialog = new JDialog(owner(), controller.entityName() + " Details", JDialog.ModalityType.APPLICATION_MODAL);
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(Color.WHITE);
+        JPanel topStripe = new JPanel() {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setPaint(new java.awt.GradientPaint(0f, 0f, Theme.ACCENT, getWidth(), 0f, Theme.ACCENT_HOVER));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.dispose();
+            }
+        };
+        topStripe.setPreferredSize(new Dimension(10, 4));
+        root.add(topStripe, BorderLayout.NORTH);
         DetailsView view = new DetailsView(420);
         view.show(d);
         view.setBorder(new EmptyBorder(20, 24, 12, 24));
@@ -418,9 +429,9 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         AppButton close = new AppButton("Close", AppButton.Variant.PRIMARY);
         close.addActionListener(e -> dialog.dispose());
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        footer.setBackground(Theme.SURFACE_ALT);
+        footer.setBackground(Theme.BG);
         footer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(12, 24, 12, 24)));
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(14, 24, 14, 24)));
         footer.add(close);
         root.add(footer, BorderLayout.SOUTH);
         dialog.setContentPane(root);

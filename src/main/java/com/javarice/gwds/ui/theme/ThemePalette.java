@@ -12,26 +12,34 @@ import java.awt.Color;
  */
 public final class ThemePalette {
 
-    // ---- Harvest Yellow (primary actions, active highlights, key accents)
+    // ---- Harvest Yellow & Champagne Gold (primary actions, active highlights, key accents)
     public static final Color HARVEST_YELLOW = new Color(0xF59E0B);
+    public static final Color CHAMPAGNE_GOLD = new Color(0xE5A93B);
+    public static final Color GOLD_TOP_HOVER = new Color(0xFBBF24);
+    public static final Color GOLD_BOTTOM_HOVER = new Color(0xE08212);
     public static final Color YELLOW_HOVER = new Color(0xD97706);
     public static final Color YELLOW_PRESSED = new Color(0xB45309);
+    public static final Color GOLD_BORDER = new Color(0xC2780A);
     /** Soft tint: badges, active table rows and tabs. */
     public static final Color YELLOW_TINT = new Color(0xFEF3C7);
-    /** Lightest wash: helper bars such as the demo-account strip. */
+    /** Lightest wash: helper bars and subtle active highlights. */
     public static final Color YELLOW_WASH = new Color(0xFFFBEB);
     public static final Color YELLOW_BORDER = new Color(0xFDE68A);
     /** Dark amber text on yellow tints: 7:1 on #FEF3C7. */
     public static final Color AMBER_TEXT = new Color(0x92400E);
 
     // ---- Anchor blue (dark panels, navigation, secondary actions, data)
-    /** Deep Slate Navy: dark showcase panel, navigation rail, and all text on yellow. */
+    /** Deepest Midnight Navy: left splash/showcase/rail gradient top. */
+    public static final Color MIDNIGHT_NAVY = new Color(0x070D19);
+    /** Deep Slate Navy: dark showcase panel, navigation rail, and all text on gold. */
     public static final Color SLATE_NAVY = new Color(0x0F172A);
+    /** Rich Sapphire Navy: gradient bottom for midnight panels. */
+    public static final Color SAPPHIRE_NAVY = new Color(0x102042);
     /** Rail hover on navy. */
     public static final Color NAVY_HOVER = new Color(0x1E293B);
-    /** Cobalt Slate: deep blue for feature cards, avatars and table headers. */
+    /** Royal / Cobalt Slate: deep blue for feature cards, avatars, focus and table headers. */
     public static final Color COBALT_SLATE = new Color(0x1E3A8A);
-    /** Cobalt: focus borders, secondary emphasis and data bars on light surfaces (5.2:1 on white). */
+    /** Cobalt: secondary emphasis and data bars on light surfaces (5.2:1 on white). */
     public static final Color COBALT = new Color(0x2563EB);
     /** Lighter cobalt for data marks on navy. */
     public static final Color COBALT_LIGHT = new Color(0x3B82F6);
@@ -39,34 +47,38 @@ public final class ThemePalette {
     public static final Color BLUE_50 = new Color(0xEFF6FF);
 
     // ---- surfaces
-    /** Workspace canvas. */
-    public static final Color ALABASTER = new Color(0xF8FAFC);
+    /** Warm Alabaster / Ivory workspace canvas. */
+    public static final Color ALABASTER = new Color(0xFAF9F6);
+    /** Warm table/header/footer surface. */
+    public static final Color WARM_SLATE = new Color(0xF4F2ED);
     /** Warm workspace alternative (table stripes). */
-    public static final Color STONE = new Color(0xFAFAF9);
+    public static final Color STONE = new Color(0xFBF9F5);
     public static final Color WHITE = Color.WHITE;
-    /** Secondary containers, table headers, chips. */
+    /** Secondary containers, chips. */
     public static final Color COOL_SLATE = new Color(0xF1F5F9);
     /** Dark slate track for progress bars on navy. */
     public static final Color SLATE_700 = new Color(0x334155);
 
-    // ---- borders (1px strokes, no drop shadows)
-    public static final Color BORDER_LIGHT = new Color(0xE2E8F0);
+    // ---- borders (1px crisp editorial hairlines, no blurry drop shadows)
+    public static final Color BORDER_LIGHT = new Color(0xE5E1D8);
     public static final Color BORDER_DARK = new Color(0x1E293B);
     /** Hover border on light surfaces. */
-    public static final Color BORDER_STRONG = new Color(0xCBD5E1);
+    public static final Color BORDER_STRONG = new Color(0xC8C2B6);
+    /** Subtle row divider hairline. */
+    public static final Color HAIRLINE_LIGHT = new Color(0xEFECE4);
 
     // ---- text
-    /** Ink: body text and text on yellow. 17:1 on white. */
-    public static final Color INK = SLATE_NAVY;
-    /** Secondary text: slate-600, 7.5:1 on white. */
-    public static final Color SLATE_600 = new Color(0x475569);
-    /** Placeholder and hint text: slate-500, 4.6:1 on Alabaster. */
+    /** Deep Editorial Ink: headings, body text and text on gold. */
+    public static final Color INK = new Color(0x0B1324);
+    /** Secondary text: slate-600. */
+    public static final Color SLATE_600 = new Color(0x334155);
+    /** Placeholder and hint text: slate-500. */
     public static final Color SLATE_500 = new Color(0x64748B);
     /** Disabled text only (exempt from contrast rules). */
     public static final Color SLATE_400 = new Color(0x94A3B8);
     /** Text on navy. */
     public static final Color ON_DARK = new Color(0xF8FAFC);
-    /** Secondary text on navy and cobalt (11:1 on navy, 7:1 on Cobalt Slate). */
+    /** Secondary text on navy and cobalt. */
     public static final Color ON_DARK_MUTED = new Color(0xCBD5E1);
 
     // ---- translucent cards on navy (bento)
