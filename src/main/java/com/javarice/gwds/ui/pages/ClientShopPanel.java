@@ -66,7 +66,7 @@ import javax.swing.table.TableRowSorter;
  * - Click any product to inspect full details and click Add to Cart
  * - Review live Cart, select Delivery or Store Pickup, and Place Purchase Order directly
  */
-public class ClientShopPanel extends JPanel implements Refreshable {
+public class ClientShopPanel extends JPanel implements Refreshable, Theme.Themed {
 
     private final Services services;
     private final Customer client;
@@ -77,6 +77,8 @@ public class ClientShopPanel extends JPanel implements Refreshable {
 
     private final SearchField search = new SearchField("Search products, categories, or suppliers...");
     private final JComboBox<String> categoryFilter = new JComboBox<>();
+    private final JScrollPane catalogScroll;
+    private final JScrollPane cartScroll;
     private final RecordTableModel<Product> catalogModel;
     private final JTable catalogTable;
     private final TableRowSorter<RecordTableModel<Product>> catalogSorter;
@@ -167,9 +169,9 @@ public class ClientShopPanel extends JPanel implements Refreshable {
         catalogSorter = new TableRowSorter<>(catalogModel);
         catalogTable.setRowSorter(catalogSorter);
         TableStyler.apply(catalogTable, catalogModel.getColumns());
-        JScrollPane catalogScroll = new JScrollPane(catalogTable);
-        catalogScroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        catalogScroll.getViewport().setBackground(Color.WHITE);
+        catalogScroll = new JScrollPane(catalogTable);
+        catalogScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        catalogScroll.getViewport().setBackground(Theme.surface());
 
         catalogCard.add(catalogTools, BorderLayout.NORTH);
         catalogCard.add(catalogScroll, BorderLayout.CENTER);
@@ -247,9 +249,9 @@ public class ClientShopPanel extends JPanel implements Refreshable {
         cartTable.setName("shop.cart");
         TableStyler.apply(cartTable, cartModel.getColumns());
         cartTable.setRowHeight(28);
-        JScrollPane cartScroll = new JScrollPane(cartTable);
-        cartScroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        cartScroll.getViewport().setBackground(Color.WHITE);
+        cartScroll = new JScrollPane(cartTable);
+        cartScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        cartScroll.getViewport().setBackground(Theme.surface());
         cartScroll.setPreferredSize(new Dimension(360, 135));
 
         areaCombo = Fields.combo(services.areas.findAll());
@@ -283,7 +285,7 @@ public class ClientShopPanel extends JPanel implements Refreshable {
         totK.setFont(Theme.font(Font.BOLD, 14));
         totK.setForeground(Theme.TEXT);
         totalLabel.setFont(Theme.mono(Font.BOLD, 16));
-        totalLabel.setForeground(Theme.PRIMARY_DARK);
+        totalLabel.setForeground(Theme.text());
         totalLabel.setName("shop.total");
         totals.add(totK);
         totals.add(totalLabel);
@@ -553,6 +555,22 @@ public class ClientShopPanel extends JPanel implements Refreshable {
                 return hay.contains(q);
             }
         });
+    }
+
+    @Override
+    public void refreshTheme() {
+        catalogTable.setBackground(Theme.surface());
+        cartTable.setBackground(Theme.surface());
+        catalogScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        catalogScroll.getViewport().setBackground(Theme.surface());
+        cartScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        cartScroll.getViewport().setBackground(Theme.surface());
+        warningBanner.setFill(Theme.dangerBg());
+        warningBanner.setBorderColor(Theme.dangerText());
+        warningText.setForeground(Theme.dangerText());
+        detailPricing.setForeground(Theme.brand());
+        totalLabel.setForeground(Theme.text());
+        recalcCart();
     }
 
     @Override

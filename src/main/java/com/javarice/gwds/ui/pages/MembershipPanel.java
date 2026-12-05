@@ -39,7 +39,7 @@ import javax.swing.border.EmptyBorder;
  * Client Membership page: displays current Membership Status & Tier, interactive tier
  * comparison cards (Standard, Silver, Gold), and the application / tier upgrade form.
  */
-public class MembershipPanel extends JPanel implements Refreshable {
+public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed {
 
     private final Services services;
     private final Customer client;
@@ -183,7 +183,7 @@ public class MembershipPanel extends JPanel implements Refreshable {
         JLabel bonus = new JLabel("+" + Math.round(t.getExtraProductDiscountPercent()) + "% product  •  +"
                 + Math.round(t.getExtraDeliveryDiscountPercent()) + "% delivery");
         bonus.setFont(Theme.mono(Font.BOLD, 12));
-        bonus.setForeground(Theme.BRAND);
+        bonus.setForeground(Theme.brand());
         c.add(name);
         c.add(Box.createVerticalStrut(6));
         c.add(bonus);
@@ -207,12 +207,18 @@ public class MembershipPanel extends JPanel implements Refreshable {
             MembershipTier t = e.getKey();
             boolean match = t == selected;
             Card c = e.getValue();
-            c.setFill(match ? com.javarice.gwds.ui.theme.ThemePalette.YELLOW_WASH : Theme.SURFACE);
-            c.setBorderColor(match ? Theme.ACCENT : Theme.BORDER);
+            c.setFill(match ? Theme.goldWash() : Theme.surface());
+            c.setBorderColor(match ? Theme.ACCENT : Theme.border());
             c.setAccentBar(t == MembershipTier.GOLD ? Theme.CHAMPAGNE
-                    : t == MembershipTier.SILVER ? Theme.BRAND : match ? Theme.ACCENT : null);
+                    : t == MembershipTier.SILVER ? Theme.brand() : match ? Theme.ACCENT : null);
         }
         repaint();
+    }
+
+    @Override
+    public void refreshTheme() {
+        highlightSelectedTierCard();
+        error.setForeground(Theme.dangerText());
     }
 
     private void onApply() {

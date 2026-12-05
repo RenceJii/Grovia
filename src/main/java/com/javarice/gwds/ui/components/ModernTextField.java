@@ -55,11 +55,11 @@ public class ModernTextField extends JTextField {
     static void style(JTextComponent c) {
         c.setOpaque(false);
         c.setFont(Theme.font(Font.PLAIN, 13));
-        c.setForeground(Theme.TEXT);
-        c.setCaretColor(Theme.TEXT);
-        c.setSelectionColor(Theme.ACCENT_TINT);
-        c.setSelectedTextColor(Theme.TEXT);
-        c.setDisabledTextColor(Theme.MUTED_LIGHT);
+        c.setForeground(Theme.text());
+        c.setCaretColor(Theme.text());
+        c.setSelectionColor(Theme.accentTint());
+        c.setSelectedTextColor(Theme.text());
+        c.setDisabledTextColor(Theme.mutedLight());
         c.putClientProperty(FOCUS_AMOUNT, 0f);
         animateFocus(c);
     }
@@ -117,7 +117,7 @@ public class ModernTextField extends JTextField {
         Graphics2D g2 = (Graphics2D) g.create();
         ThemeTypography.smooth(g2);
         g2.setFont(c.getFont());
-        g2.setColor(Theme.PLACEHOLDER);
+        g2.setColor(Theme.placeholder());
         FontMetrics fm = g2.getFontMetrics();
         Insets in = c.getInsets();
         g2.drawString(placeholder, in.left + 2, (c.getHeight() - fm.getHeight()) / 2 + fm.getAscent());
@@ -134,11 +134,11 @@ public class ModernTextField extends JTextField {
         boolean invalid = enabled && Boolean.TRUE.equals(c.getClientProperty(FormPanel.INVALID));
         float f = enabled ? amount(c, focused ? 1f : 0f) : 0f;
         Object customFocus = c.getClientProperty(FOCUS_COLOR);
-        Color focusColor = customFocus instanceof Color ? (Color) customFocus : Theme.FOCUS;
+        Color focusColor = customFocus instanceof Color ? (Color) customFocus : Theme.focus();
         RoundRectangle2D shape = new RoundRectangle2D.Float(0.5f, 0.5f, w, h, ARC, ARC);
-        g2.setColor(enabled ? Color.WHITE : Theme.SURFACE_ALT);
+        g2.setColor(enabled ? Theme.surface() : Theme.surfaceAlt());
         g2.fill(shape);
-        g2.setColor(invalid ? Theme.DANGER : ThemePalette.blend(Theme.BORDER, focusColor, f));
+        g2.setColor(invalid ? Theme.DANGER : ThemePalette.blend(Theme.border(), focusColor, f));
         g2.setStroke(new BasicStroke(invalid ? 1.5f : 1f + 0.5f * f));
         g2.draw(shape);
         g2.dispose();

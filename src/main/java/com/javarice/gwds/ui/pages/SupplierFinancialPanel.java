@@ -47,7 +47,7 @@ import javax.swing.border.EmptyBorder;
  * Supplier Financial Dashboard: tracks gross sales Revenue, Expenses (restock + operational),
  * and Net Income (Revenue - Expenses) filterable by Day, Month, and Year.
  */
-public class SupplierFinancialPanel extends JPanel implements Refreshable {
+public class SupplierFinancialPanel extends JPanel implements Refreshable, Theme.Themed {
 
     private final Services services;
     private final Supplier supplier;
@@ -61,6 +61,8 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable {
     private final JLabel netIncomeCaption = new JLabel("Revenue minus expenses");
     private final BarChart chart = new BarChart(false, Format::peso);
     private final RecordTableModel<LedgerEntry> ledgerModel;
+    private final JTable ledgerTable;
+    private final JScrollPane ledgerScroll;
     private LocalDate refDate = LocalDate.now();
 
     public SupplierFinancialPanel(Services services, Supplier supplier) {
@@ -115,9 +117,9 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable {
         revenueValue.setName("supplier.financial.revenue");
         expensesValue.setName("supplier.financial.expenses");
         netIncomeValue.setName("supplier.financial.netIncome");
-        kpis.add(kpiCard("Revenue", revenueValue, revenueCaption, Theme.BRAND));
-        kpis.add(kpiCard("Expenses", expensesValue, expensesCaption, Theme.WARNING));
-        kpis.add(kpiCard("Net Income", netIncomeValue, netIncomeCaption, Theme.SUCCESS));
+        kpis.add(kpiCard("Revenue", revenueValue, revenueCaption, Theme.brand()));
+        kpis.add(kpiCard("Expenses", expensesValue, expensesCaption, Theme.warningText()));
+        kpis.add(kpiCard("Net Income", netIncomeValue, netIncomeCaption, Theme.successText()));
 
         // ---- chart + ledger
         Card chartCard = new Card(new BorderLayout(0, 10), 18);
@@ -134,12 +136,12 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable {
                 Column.text("Reference", 100, LedgerEntry::reference),
                 Column.text("Description", 340, LedgerEntry::description),
                 Column.of("Amount", Column.Kind.CURRENCY, 130, LedgerEntry::amount)));
-        JTable ledgerTable = new FitTable(ledgerModel);
+        ledgerTable = new FitTable(ledgerModel);
         ledgerTable.setName("supplier.financial.table");
         TableStyler.apply(ledgerTable, ledgerModel.getColumns());
-        JScrollPane ledgerScroll = new JScrollPane(ledgerTable);
-        ledgerScroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        ledgerScroll.getViewport().setBackground(Color.WHITE);
+        ledgerScroll = new JScrollPane(ledgerTable);
+        ledgerScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        ledgerScroll.getViewport().setBackground(Theme.surface());
         ledgerScroll.setPreferredSize(new Dimension(300, 220));
 
         Card ledgerCard = new Card(new BorderLayout(0, 10), 18);
@@ -257,11 +259,21 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable {
         expensesValue.setText(Format.peso(summary.totalExpenses()));
         expensesCaption.setText("Restocks " + Format.peso(summary.restockExpenses())
                 + " + Ops " + Format.peso(summary.operationalExpenses()));
+        revenueValue.setForeground(Theme.brand());
+        expensesValue.setForeground(Theme.warningText());
         netIncomeValue.setText(Format.peso(summary.netIncome()));
-        netIncomeValue.setForeground(summary.netIncome() >= 0 ? Theme.SUCCESS : Theme.DANGER);
+        netIncomeValue.setForeground(summary.netIncome() >= 0 ? Theme.successText() : Theme.dangerText());
         chart.setData(summary.revenueSeries());
         ledgerModel.setRows(summary.entries());
         revalidate();
         repaint();
+    }
+
+    @Override
+    public void refreshTheme() {
+        ledgerTable.setBackground(Theme.surface());
+        ledgerScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        ledgerScroll.getViewport().setBackground(Theme.surface());
+        refresh();
     }
 }

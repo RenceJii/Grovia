@@ -60,7 +60,7 @@ public class FormPanel extends JPanel {
     public FormPanel(int columns) {
         super(new GridBagLayout());
         this.columns = columns;
-        setBackground(Color.WHITE);
+        setBackground(Theme.surface());
         setBorder(new EmptyBorder(18, Theme.SPACE_LG, 6, Theme.SPACE_LG));
     }
 
@@ -75,9 +75,9 @@ public class FormPanel extends JPanel {
         }
         JPanel cell = new JPanel(new BorderLayout(0, 6));
         cell.setOpaque(false);
-        JLabel l = new JLabel(required ? "<html>" + label + " <font color='" + Theme.hex(Theme.DANGER) + "'>*</font></html>" : label);
+        JLabel l = new JLabel(required ? "<html>" + label + " <font color='" + Theme.hex(Theme.dangerText()) + "'>*</font></html>" : label);
         l.setFont(Theme.font(Font.BOLD, 12));
-        l.setForeground(Theme.TEXT);
+        l.setForeground(Theme.text());
         cell.add(l, BorderLayout.NORTH);
         field.setName(label);
         JComponent input = field;
@@ -99,13 +99,13 @@ public class FormPanel extends JPanel {
         JLabel error = new JLabel();
         error.setName(label + ".error");
         error.setFont(Theme.font(Font.BOLD, 11));
-        error.setForeground(Theme.DANGER);
+        error.setForeground(Theme.dangerText());
         error.setVisible(false);
         south.add(error);
         if (hint != null) {
             JLabel h = new JLabel(hint);
             h.setFont(Theme.font(Font.PLAIN, 11));
-            h.setForeground(Theme.MUTED);
+            h.setForeground(Theme.muted());
             south.add(h);
             accessible(input, null, hint);
         }
@@ -140,12 +140,12 @@ public class FormPanel extends JPanel {
         p.setOpaque(false);
         JLabel l = new JLabel(title);
         l.setFont(Theme.font(Font.BOLD, 13));
-        l.setForeground(Theme.PRIMARY);
+        l.setForeground(Theme.text());
         l.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new javax.swing.border.EmptyBorder(1, 7, 1, 0)));
         p.add(l, BorderLayout.WEST);
         JSeparator sep = new JSeparator();
-        sep.setForeground(Theme.BORDER);
+        sep.setForeground(Theme.border());
         JPanel sepWrap = new JPanel(new GridBagLayout());
         sepWrap.setOpaque(false);
         GridBagConstraints sc = new GridBagConstraints();

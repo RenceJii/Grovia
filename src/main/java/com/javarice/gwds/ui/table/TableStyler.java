@@ -43,7 +43,7 @@ public final class TableStyler {
         table.setShowGrid(false);
         table.setIntercellSpacing(new Dimension(0, 0));
         table.setFillsViewportHeight(true);
-        table.setBackground(Color.WHITE);
+        table.setBackground(Theme.surface());
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFont(Theme.font(Font.PLAIN, 13));
         table.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
@@ -62,12 +62,12 @@ public final class TableStyler {
 
     static Color rowColor(JTable table, int row, boolean selected) {
         if (selected) {
-            return SELECTED;
+            return Theme.selectedRow();
         }
         if (table instanceof FitTable && ((FitTable) table).getHoverRow() == row) {
-            return HOVER;
+            return Theme.rowHover();
         }
-        return row % 2 == 0 ? Color.WHITE : STRIPE;
+        return row % 2 == 0 ? Theme.surface() : Theme.stripe();
     }
 
     public static String format(Column.Kind kind, Object value) {
@@ -107,7 +107,7 @@ public final class TableStyler {
                                                        boolean hasFocus, int row, int column) {
             super.getTableCellRendererComponent(table, format(kind, value), isSelected, false, row, column);
             setBackground(rowColor(table, row, isSelected));
-            setForeground(Theme.TEXT);
+            setForeground(Theme.text());
             boolean numeric = kind == Column.Kind.CURRENCY || kind == Column.Kind.DECIMAL || kind == Column.Kind.KM
                     || kind == Column.Kind.PERCENT || kind == Column.Kind.INTEGER;
             setHorizontalAlignment(numeric ? SwingConstants.RIGHT : SwingConstants.LEFT);
@@ -117,7 +117,7 @@ public final class TableStyler {
             boolean mono = numeric || code;
             setFont(mono ? Theme.mono(style, 13) : Theme.font(style, 13));
             setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIRLINE),
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.hairline()),
                     new EmptyBorder(mono ? monoShift(table, style) : 0, 14, 0, 14)));
             setToolTipText(getText().length() > 24 ? getText() : null);
             return this;
@@ -149,7 +149,7 @@ public final class TableStyler {
             setIcon(value instanceof javax.swing.Icon ? (javax.swing.Icon) value : null);
             setHorizontalAlignment(SwingConstants.CENTER);
             setBackground(rowColor(table, row, isSelected));
-            setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIRLINE));
+            setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.hairline()));
             return this;
         }
     }
@@ -163,7 +163,7 @@ public final class TableStyler {
                                                        boolean hasFocus, int row, int column) {
             pill.setText(value == null ? "" : value.toString());
             pill.setRowBackground(rowColor(table, row, isSelected));
-            pill.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.HAIRLINE));
+            pill.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.hairline()));
             return pill;
         }
     }
@@ -189,13 +189,13 @@ public final class TableStyler {
             }
             JLabel l = (JLabel) super.getTableCellRendererComponent(t, text, false, false, row, column);
             l.setFont(Theme.font(Font.BOLD, 12));
-            l.setForeground(Theme.BRAND); // cobalt slate: the brief's "crisp blue data headers"
-            l.setBackground(Theme.SURFACE_ALT);
+            l.setForeground(Theme.brand());
+            l.setBackground(Theme.surfaceAlt());
             l.setOpaque(true);
             Class<?> type = table.getModel().getColumnClass(table.convertColumnIndexToModel(column));
             l.setHorizontalAlignment(type == Double.class || type == Integer.class ? SwingConstants.RIGHT : SwingConstants.LEFT);
             l.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), new EmptyBorder(0, 14, 0, 14)));
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()), new EmptyBorder(0, 14, 0, 14)));
             return l;
         }
     }

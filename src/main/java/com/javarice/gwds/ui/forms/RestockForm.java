@@ -67,7 +67,7 @@ public class RestockForm extends FormPanel {
                 "YYYY-MM-DD, not in the future");
         remarks = addField("Remarks", Fields.text(edit ? existing.getRemarks() : ""), false);
         costPreview.setFont(Theme.font(Font.BOLD, 13));
-        costPreview.setForeground(Theme.PRIMARY_DARK);
+        costPreview.setForeground(Theme.text());
         addFull(costPreview);
         DocumentListener l = new DocumentListener() {
             @Override

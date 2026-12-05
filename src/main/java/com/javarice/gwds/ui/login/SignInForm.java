@@ -31,48 +31,40 @@ import javax.swing.JPanel;
  * constrained to 380 px max width. It collects input and shows errors; the caller decides what
  * "sign in" means.
  */
-public class SignInForm extends JPanel {
+public class SignInForm extends JPanel implements Theme.Themed {
 
     private static final int MAX_WIDTH = 380;
-    private static final Color WARM_SURFACE = new Color(0xFAF9F6);
-    private static final Color HEADER_INK = new Color(0x0B1324);
-    private static final Color SUBTITLE_MUTED = new Color(0x64748B);
-    private static final Color LABEL_SLATE = new Color(0x334155);
-    private static final Color ROYAL_NAVY_FOCUS = new Color(0x1E3A8A);
 
     private final ModernTextField username = new ModernTextField("");
     private final ModernPasswordField password = new ModernPasswordField();
     private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.DANGER);
     private final JLabel caps = new JLabel("Caps Lock is on");
+    private final JLabel heading = new JLabel("Welcome back");
+    private final JLabel subtitle = new JLabel("Sign in to your Grovia workspace");
+    private final List<JLabel> fieldLabels = new java.util.ArrayList<>();
     private final PrimaryButton submit = new PrimaryButton("Sign in");
     private final AppButton createAccount = new AppButton("Create an account", AppButton.Variant.SECONDARY);
 
     public SignInForm() {
         super(new GridBagLayout());
-        setBackground(WARM_SURFACE);
+        setOpaque(false);
 
         JPanel col = new JPanel();
         col.setOpaque(false);
         col.setLayout(new BoxLayout(col, BoxLayout.Y_AXIS));
 
-        JLabel heading = new JLabel("Welcome back");
         heading.setName("login.heading");
         heading.setFont(Theme.font(Font.BOLD, 26));
-        heading.setForeground(HEADER_INK);
 
-        JLabel subtitle = new JLabel("Sign in to your Grovia workspace");
         subtitle.setName("login.subtitle");
         subtitle.setFont(Theme.font(Font.PLAIN, 13));
-        subtitle.setForeground(SUBTITLE_MUTED);
 
         username.setName("login.username");
         username.setPlaceholder("Enter your username");
         username.getAccessibleContext().setAccessibleName("Username");
-        username.putClientProperty(ModernTextField.FOCUS_COLOR, ROYAL_NAVY_FOCUS);
         password.setName("login.password");
         password.setPlaceholder("Enter your password");
         password.getAccessibleContext().setAccessibleName("Password");
-        password.putClientProperty(ModernTextField.FOCUS_COLOR, ROYAL_NAVY_FOCUS);
         username.setFont(Theme.font(Font.PLAIN, 14));
         password.setFont(Theme.font(Font.PLAIN, 14));
 
@@ -106,6 +98,19 @@ public class SignInForm extends JPanel {
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.HORIZONTAL;
         add(col, c);
+        refreshTheme();
+    }
+
+    @Override
+    public final void refreshTheme() {
+        heading.setForeground(Theme.text());
+        subtitle.setForeground(Theme.muted());
+        Color lblColor = Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.ON_DARK_MUTED : new Color(0x334155);
+        for (JLabel l : fieldLabels) {
+            l.setForeground(lblColor);
+        }
+        error.setForeground(Theme.dangerText());
+        caps.setForeground(Theme.warningText());
     }
 
     private static void add(JPanel col, JComponent c, int gapAbove) {
@@ -119,13 +124,13 @@ public class SignInForm extends JPanel {
         col.add(c);
     }
 
-    private static JComponent field(String text, JComponent input) {
+    private JComponent field(String text, JComponent input) {
         JPanel p = new JPanel(new BorderLayout(0, 6));
         p.setOpaque(false);
         JLabel l = new JLabel(text);
         l.setFont(semiBoldSans(12));
-        l.setForeground(LABEL_SLATE);
         l.setLabelFor(input);
+        fieldLabels.add(l);
         p.add(l, BorderLayout.NORTH);
         p.add(stretch(input, 42), BorderLayout.CENTER);
         p.setMaximumSize(new Dimension(MAX_WIDTH, p.getPreferredSize().height));

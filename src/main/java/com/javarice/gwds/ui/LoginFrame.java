@@ -6,6 +6,7 @@ import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
 import com.javarice.gwds.ui.components.Brand;
 import com.javarice.gwds.ui.components.FullScreen;
+import com.javarice.gwds.ui.components.ThemeToggleButton;
 import com.javarice.gwds.ui.login.ShowcasePanel;
 import com.javarice.gwds.ui.login.SignInForm;
 import com.javarice.gwds.ui.login.SignUpForm;
@@ -53,10 +54,25 @@ public class LoginFrame extends JFrame {
         setSize(1200, 760);
         setLocationRelativeTo(null);
 
-        authPanel.setBackground(new java.awt.Color(0xFAF9F6));
+        authPanel.setOpaque(false);
         authPanel.add(form, "signin");
         authPanel.add(signUpForm, "signup");
-        JLayer<JComponent> authLayer = new JLayer<>(authPanel, entrance);
+
+        JPanel rightTop = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0));
+        rightTop.setOpaque(false);
+        rightTop.setBorder(new javax.swing.border.EmptyBorder(16, 20, 0, 20));
+        ThemeToggleButton themeToggle = new ThemeToggleButton();
+        themeToggle.setName("login.themeToggle");
+        rightTop.add(themeToggle);
+
+        JPanel rightShell = new JPanel(new java.awt.BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.paintCanvas((Graphics2D) g, getWidth(), getHeight());
+            }
+        };
+        rightShell.add(rightTop, java.awt.BorderLayout.NORTH);
+        rightShell.add(new JLayer<>(authPanel, entrance), java.awt.BorderLayout.CENTER);
 
         JPanel root = new JPanel(new GridBagLayout());
         GridBagConstraints c = new GridBagConstraints();
@@ -67,7 +83,7 @@ public class LoginFrame extends JFrame {
         root.add(showcase, c);
         c.gridx = 1;
         c.weightx = 0.45;
-        root.add(authLayer, c);
+        root.add(rightShell, c);
         // equal preferred widths so GridBagLayout splits purely by weight (55 / 45)
         for (java.awt.Component part : root.getComponents()) {
             part.setPreferredSize(new Dimension(10, 10));
@@ -206,8 +222,7 @@ public class LoginFrame extends JFrame {
                 return;
             }
             Graphics2D g2 = (Graphics2D) g.create();
-            g2.setColor(new java.awt.Color(0xFAF9F6));
-            g2.fillRect(0, 0, c.getWidth(), c.getHeight());
+            Theme.paintCanvas(g2, c.getWidth(), c.getHeight());
             float alpha = Math.max(0f, Math.min(1f, progress));
             int dy = Math.round(SLIDE_PX * (1f - progress));
             g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));

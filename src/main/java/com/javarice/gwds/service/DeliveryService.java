@@ -1,6 +1,7 @@
 package com.javarice.gwds.service;
 
 import com.javarice.gwds.data.DataStore;
+import com.javarice.gwds.model.Administrator;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliverySettings;
@@ -12,6 +13,7 @@ import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Rider;
 import com.javarice.gwds.model.ServiceArea;
 import com.javarice.gwds.model.Supplier;
+import com.javarice.gwds.model.User;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -23,9 +25,20 @@ import java.util.Optional;
 public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
 
     private final DataStore store;
+    private java.util.function.Supplier<User> currentUser = () -> null;
 
     public DeliveryService(DataStore store) {
         this.store = store;
+    }
+
+    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
+        this.currentUser = provider == null ? () -> null : provider;
+    }
+
+    /** Administrators oversee deliveries; suppliers assign riders and riders update them. */
+    private void requireNotAdmin() throws ValidationException {
+        Validators.require(!(currentUser.get() instanceof Administrator),
+                "Administrators cannot schedule, change, or delete deliveries. Suppliers assign riders and riders update deliveries.");
     }
 
     private DeliverySettings settings() {
@@ -178,6 +191,7 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
 
     @Override
     public Delivery create(DeliveryDraft draft) throws ValidationException {
+        requireNotAdmin();
         return Tx.run(store, () -> {
             Validators.require(draft != null, "No delivery data was provided.");
             Order o = Validators.requireSelected(draft.getOrder(), "the order to deliver");
@@ -217,6 +231,7 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
 
     @Override
     public Delivery update(int id, DeliveryDraft draft) throws ValidationException {
+        requireNotAdmin(); // also covers riderUpdate, which saves through update
         return Tx.run(store, () -> {
             Delivery d = require(id);
             Validators.require(draft != null, "No delivery data was provided.");
@@ -254,6 +269,7 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
     }
 
     public Delivery updateStatus(int id, DeliveryStatus status) throws ValidationException {
+        requireNotAdmin();
         return Tx.run(store, () -> {
             DeliveryDraft draft = DeliveryDraft.from(require(id));
             draft.setStatus(status);
@@ -263,6 +279,7 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
 
     @Override
     public void delete(int id) throws ValidationException {
+        requireNotAdmin();
         Tx.run(store, () -> {
             Delivery d = require(id);
             Validators.require(d.getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,

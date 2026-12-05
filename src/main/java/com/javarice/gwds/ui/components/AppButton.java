@@ -115,9 +115,10 @@ public class AppButton extends JButton {
     }
 
     private StyleSpec resolveStyle(boolean enabled, boolean pressed, float h) {
+        boolean dark = Theme.isDark();
         if (!enabled) {
-            Color fill = Theme.SURFACE_ALT;
-            return new StyleSpec(fill, fill, Theme.MUTED_LIGHT, Theme.BORDER, null);
+            Color fill = Theme.surfaceAlt();
+            return new StyleSpec(fill, fill, Theme.mutedLight(), Theme.border(), null);
         }
         switch (variant) {
             case PRIMARY:
@@ -134,12 +135,21 @@ public class AppButton extends JButton {
                 if (pressed) {
                     return new StyleSpec(Theme.MIDNIGHT, Theme.BRAND_DARK, Color.WHITE, Theme.CHAMPAGNE, null);
                 }
-                Color top = ThemePalette.blend(Theme.MIDNIGHT, Theme.BRAND_DARK, hover);
-                Color bottom = ThemePalette.blend(Theme.SAPPHIRE, ThemePalette.COBALT_SLATE, hover);
-                Color border = ThemePalette.withAlpha(Theme.CHAMPAGNE, Math.round(90 + 70 * hover));
+                Color top = ThemePalette.blend(dark ? ThemePalette.SAPPHIRE_NAVY : Theme.MIDNIGHT, Theme.BRAND_DARK, hover);
+                Color bottom = ThemePalette.blend(dark ? ThemePalette.COBALT_SLATE : Theme.SAPPHIRE, ThemePalette.COBALT_SLATE, hover);
+                Color border = ThemePalette.withAlpha(Theme.CHAMPAGNE, Math.round((dark ? 130 : 90) + 70 * hover));
                 return new StyleSpec(top, bottom, Color.WHITE, border, new Color(255, 255, 255, 26));
             }
             case DANGER: {
+                if (dark) {
+                    if (pressed) {
+                        return new StyleSpec(new Color(0x45121B), new Color(0x3B1018), ThemePalette.DARK_DANGER_TEXT, new Color(0xB91C1C), null);
+                    }
+                    Color top = ThemePalette.blend(ThemePalette.DARK_DANGER_BG, new Color(0x3D1820), hover);
+                    Color bottom = ThemePalette.blend(new Color(0x221015), new Color(0x33141B), hover);
+                    Color border = ThemePalette.blend(ThemePalette.DARK_DANGER_BORDER, new Color(0xDC2626), hover);
+                    return new StyleSpec(top, bottom, ThemePalette.DARK_DANGER_TEXT, border, new Color(255, 255, 255, 14));
+                }
                 if (pressed) {
                     return new StyleSpec(new Color(0xFEE2E2), new Color(0xFECACA), new Color(0x991B1B), new Color(0xF87171), null);
                 }
@@ -149,6 +159,15 @@ public class AppButton extends JButton {
                 return new StyleSpec(top, bottom, new Color(0xB91C1C), border, null);
             }
             case GHOST: {
+                if (dark) {
+                    if (pressed) {
+                        Color fill = new Color(229, 169, 59, 32);
+                        return new StyleSpec(fill, fill, Theme.CHAMPAGNE, null, null);
+                    }
+                    Color fill = ThemePalette.withAlpha(Theme.CHAMPAGNE, Math.round(hover * 22));
+                    Color txt = ThemePalette.blend(ThemePalette.DARK_BRAND, Theme.CHAMPAGNE, hover);
+                    return new StyleSpec(fill, fill, txt, null, null);
+                }
                 if (pressed) {
                     Color fill = new Color(30, 58, 138, 22);
                     return new StyleSpec(fill, fill, Theme.BRAND, null, null);
@@ -157,6 +176,17 @@ public class AppButton extends JButton {
                 return new StyleSpec(fill, fill, Theme.BRAND, null, null);
             }
             default: { // SECONDARY
+                if (dark) {
+                    if (pressed) {
+                        return new StyleSpec(ThemePalette.DARK_SURFACE_ELEVATED, ThemePalette.DARK_SURFACE,
+                                ThemePalette.DARK_TEXT, ThemePalette.CHAMPAGNE_GOLD, null);
+                    }
+                    Color top = ThemePalette.blend(ThemePalette.DARK_SURFACE_ELEVATED, new Color(0x1D2D4A), hover);
+                    Color bottom = ThemePalette.blend(ThemePalette.DARK_SURFACE, ThemePalette.DARK_SURFACE_ELEVATED, hover);
+                    Color border = ThemePalette.blend(ThemePalette.DARK_BORDER, ThemePalette.DARK_BORDER_STRONG, hover);
+                    Color text = ThemePalette.blend(ThemePalette.DARK_TEXT, Theme.CHAMPAGNE, hover * 0.55f);
+                    return new StyleSpec(top, bottom, text, border, new Color(255, 255, 255, 18));
+                }
                 if (pressed) {
                     return new StyleSpec(Theme.SURFACE_ALT, ThemePalette.STONE, Theme.TEXT, Theme.BORDER_HOVER, null);
                 }
@@ -196,7 +226,7 @@ public class AppButton extends JButton {
             g2.draw(body);
         }
         if (isFocusOwner() && enabled) {
-            g2.setColor(Theme.FOCUS);
+            g2.setColor(Theme.focus());
             g2.setStroke(new BasicStroke(2f));
             g2.draw(new RoundRectangle2D.Float(2f, 2f, w - 3f, h - 3f, ARC - 4, ARC - 4));
         }

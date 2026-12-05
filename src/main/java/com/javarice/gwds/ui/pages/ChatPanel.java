@@ -70,7 +70,7 @@ import javax.swing.event.DocumentListener;
  *   <li>Client &harr; Rider</li>
  * </ul>
  */
-public class ChatPanel extends JPanel implements Refreshable {
+public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MMM d, h:mm a");
 
@@ -89,6 +89,8 @@ public class ChatPanel extends JPanel implements Refreshable {
 
     private final ScrollableColumn thread = new ScrollableColumn();
     private final JScrollPane threadScroll;
+    private final JPanel convHeader;
+    private final JPanel composer;
     private final ModernTextField input = new ModernTextField("");
     private final PrimaryButton sendButton = new PrimaryButton("Send Message");
 
@@ -177,10 +179,10 @@ public class ChatPanel extends JPanel implements Refreshable {
         Card chatCard = new Card(new BorderLayout(0, 0), 0);
         chatCard.setAccentBar(Theme.ACCENT);
 
-        JPanel convHeader = new JPanel(new BorderLayout(12, 0));
+        convHeader = new JPanel(new BorderLayout(12, 0));
         convHeader.setOpaque(false);
         convHeader.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()),
                 new EmptyBorder(16, 20, 14, 20)));
 
         peerAvatar.setPreferredSize(new Dimension(42, 42));
@@ -215,24 +217,23 @@ public class ChatPanel extends JPanel implements Refreshable {
 
         thread.setName("chat.thread");
         thread.setOpaque(true);
-        thread.setBackground(Theme.BG);
+        thread.setBackground(Theme.canvas());
         thread.setLayout(new BoxLayout(thread, BoxLayout.Y_AXIS));
         thread.setBorder(new EmptyBorder(16, 20, 16, 20));
         threadScroll = new JScrollPane(thread);
         threadScroll.setBorder(BorderFactory.createEmptyBorder());
-        threadScroll.getViewport().setBackground(Theme.BG);
+        threadScroll.getViewport().setBackground(Theme.canvas());
         threadScroll.getVerticalScrollBar().setUnitIncrement(20);
         threadScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
-        JPanel composer = new JPanel(new BorderLayout(10, 0));
+        composer = new JPanel(new BorderLayout(10, 0));
         composer.setOpaque(true);
-        composer.setBackground(Color.WHITE);
+        composer.setBackground(Theme.surface());
         composer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER),
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.border()),
                 new EmptyBorder(14, 20, 14, 20)));
         input.setName("chat.input");
         input.setPlaceholder("Type a message and press Enter to send...");
-        input.putClientProperty(ModernTextField.FOCUS_COLOR, Theme.FOCUS);
         input.setPreferredSize(new Dimension(200, 42));
         sendButton.setName("chat.send");
         sendButton.setIcon(Glyphs.of("chat", ThemePalette.INK, 15));
@@ -366,6 +367,23 @@ public class ChatPanel extends JPanel implements Refreshable {
     }
 
     @Override
+    public void refreshTheme() {
+        convHeader.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()),
+                new EmptyBorder(16, 20, 14, 20)));
+        thread.setBackground(Theme.canvas());
+        threadScroll.getViewport().setBackground(Theme.canvas());
+        composer.setBackground(Theme.surface());
+        composer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.border()),
+                new EmptyBorder(14, 20, 14, 20)));
+        channelLabel.setForeground(Theme.brand());
+        lastRenderedCount = -1;
+        rebuildContacts();
+        renderConversation(false);
+    }
+
+    @Override
     public void refresh() {
         User self = self();
         List<User> all = services.chat.contactsFor(self);
@@ -427,8 +445,8 @@ public class ChatPanel extends JPanel implements Refreshable {
         int unread = services.chat.unreadCount(self, peer);
 
         RoundedPanel row = new RoundedPanel(new BorderLayout(10, 0),
-                active ? ThemePalette.YELLOW_WASH : Color.WHITE,
-                active ? Theme.ACCENT : Theme.BORDER,
+                active ? Theme.goldWash() : Theme.surface(),
+                active ? Theme.ACCENT : Theme.border(),
                 Theme.ARC_CONTROL, 10);
         row.setName("chat.contact." + peer.getId());
         row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -444,7 +462,7 @@ public class ChatPanel extends JPanel implements Refreshable {
         topLine.setOpaque(false);
         JLabel name = new JLabel(ChatService.displayName(peer));
         name.setFont(Theme.font(Font.BOLD, 13));
-        name.setForeground(Theme.TEXT);
+        name.setForeground(Theme.text());
         topLine.add(name, BorderLayout.CENTER);
         if (unread > 0) {
             topLine.add(new UnreadPill(unread), BorderLayout.EAST);
@@ -463,7 +481,7 @@ public class ChatPanel extends JPanel implements Refreshable {
         }
         JLabel sub = new JLabel(subText);
         sub.setFont(Theme.font(unread > 0 ? Font.BOLD : Font.PLAIN, 11));
-        sub.setForeground(unread > 0 ? Theme.TEXT : Theme.MUTED);
+        sub.setForeground(unread > 0 ? Theme.text() : Theme.muted());
 
         mid.add(topLine);
         mid.add(Box.createVerticalStrut(3));
@@ -565,7 +583,7 @@ public class ChatPanel extends JPanel implements Refreshable {
         if (!mine) {
             JLabel sender = new JLabel(ChatService.displayName(m.getSender()));
             sender.setFont(Theme.font(Font.BOLD, 11));
-            sender.setForeground(Theme.BRAND);
+            sender.setForeground(Theme.brand());
             sender.setAlignmentX(LEFT_ALIGNMENT);
             bubble.add(sender);
             bubble.add(Box.createVerticalStrut(3));
@@ -578,14 +596,14 @@ public class ChatPanel extends JPanel implements Refreshable {
                 : "<html>" + escaped + "</html>";
         JLabel body = new JLabel(html);
         body.setFont(Theme.font(Font.PLAIN, 13));
-        body.setForeground(mine ? Color.WHITE : Theme.TEXT);
+        body.setForeground(mine ? Color.WHITE : Theme.text());
         body.setAlignmentX(LEFT_ALIGNMENT);
         bubble.add(body);
         bubble.add(Box.createVerticalStrut(4));
 
         JLabel time = new JLabel(m.getSentAt() == null ? "" : m.getSentAt().format(TIME_FMT));
         time.setFont(Theme.font(Font.PLAIN, 10));
-        time.setForeground(mine ? ThemePalette.ON_DARK_MUTED : Theme.MUTED);
+        time.setForeground(mine ? ThemePalette.ON_DARK_MUTED : Theme.muted());
         time.setAlignmentX(LEFT_ALIGNMENT);
         bubble.add(time);
 
@@ -596,18 +614,18 @@ public class ChatPanel extends JPanel implements Refreshable {
 
     private static Color roleTint(User u) {
         if (u instanceof Administrator) {
-            return Theme.BRAND;
+            return Theme.brand();
         }
         if (u instanceof com.javarice.gwds.model.Supplier) {
-            return ThemePalette.AMBER_TEXT;
+            return Theme.isDark() ? Theme.CHAMPAGNE : ThemePalette.AMBER_TEXT;
         }
         if (u instanceof Customer) {
-            return Theme.SUCCESS;
+            return Theme.successText();
         }
         if (u instanceof Rider) {
-            return Theme.INFO;
+            return Theme.infoText();
         }
-        return Theme.MUTED;
+        return Theme.muted();
     }
 
     private static final class AvatarHeaderBadge extends JComponent {
@@ -718,12 +736,19 @@ public class ChatPanel extends JPanel implements Refreshable {
             ThemeTypography.smooth(g2);
             RoundRectangle2D shape = new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, 16, 16);
             if (mine) {
-                g2.setPaint(new GradientPaint(0, 0, Theme.MIDNIGHT, getWidth(), getHeight(), Theme.BRAND));
+                g2.setPaint(new GradientPaint(0, 0,
+                        Theme.isDark() ? ThemePalette.SAPPHIRE_NAVY : Theme.MIDNIGHT,
+                        getWidth(), getHeight(),
+                        Theme.isDark() ? ThemePalette.COBALT_SLATE : Theme.BRAND));
                 g2.fill(shape);
+                if (Theme.isDark()) {
+                    g2.setColor(ThemePalette.withAlpha(Theme.CHAMPAGNE, 75));
+                    g2.draw(shape);
+                }
             } else {
-                g2.setColor(Color.WHITE);
+                g2.setColor(Theme.surface());
                 g2.fill(shape);
-                g2.setColor(Theme.BORDER);
+                g2.setColor(Theme.border());
                 g2.draw(shape);
             }
             g2.dispose();

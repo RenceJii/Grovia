@@ -44,7 +44,7 @@ public class FormDialog extends JDialog {
         super(owner, title, ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(Theme.surface());
 
         JPanel header = new JPanel(new BorderLayout(0, 4)) {
             @Override
@@ -56,40 +56,40 @@ public class FormDialog extends JDialog {
                 g2.dispose();
             }
         };
-        header.setBackground(Color.WHITE);
+        header.setBackground(Theme.surface());
         header.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), new EmptyBorder(20, 24, 14, 24)));
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()), new EmptyBorder(20, 24, 14, 24)));
         JLabel t = new JLabel(title);
         t.setFont(Theme.display(22));
-        t.setForeground(Theme.TEXT);
+        t.setForeground(Theme.text());
         JLabel s = new JLabel(subtitle);
         s.setFont(Theme.font(Font.PLAIN, 12));
-        s.setForeground(Theme.MUTED);
+        s.setForeground(Theme.muted());
         header.add(t, BorderLayout.NORTH);
         header.add(s, BorderLayout.CENTER);
 
         errorLabel = new JLabel();
         errorLabel.setName("form.error");
-        errorLabel.setForeground(Theme.DANGER);
+        errorLabel.setForeground(Theme.dangerText());
         errorLabel.setFont(Theme.font(Font.BOLD, 12));
         errorBanner = new JPanel(new BorderLayout());
-        errorBanner.setBackground(Theme.DANGER_LIGHT);
+        errorBanner.setBackground(Theme.dangerBg());
         errorBanner.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 4, 0, 0, Theme.DANGER), new EmptyBorder(10, 12, 10, 12)));
+                BorderFactory.createMatteBorder(0, 4, 0, 0, Theme.dangerText()), new EmptyBorder(10, 12, 10, 12)));
         errorBanner.add(errorLabel, BorderLayout.CENTER);
         errorBanner.setVisible(false);
         JPanel bannerWrap = new JPanel(new BorderLayout());
-        bannerWrap.setBackground(Color.WHITE);
+        bannerWrap.setBackground(Theme.surface());
         bannerWrap.setBorder(new EmptyBorder(12, 24, 0, 24));
         bannerWrap.add(errorBanner);
 
         JScrollPane scroll = new JScrollPane(form);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(Theme.surface());
         scroll.getVerticalScrollBar().setUnitIncrement(16);
 
         JPanel center = new JPanel(new BorderLayout());
-        center.setBackground(Color.WHITE);
+        center.setBackground(Theme.surface());
         center.add(bannerWrap, BorderLayout.NORTH);
         center.add(scroll, BorderLayout.CENTER);
 
@@ -98,12 +98,12 @@ public class FormDialog extends JDialog {
         cancel.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> attemptSave());
         JPanel footer = new JPanel(new BorderLayout());
-        footer.setBackground(Theme.BG);
+        footer.setBackground(Theme.canvas());
         footer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(14, 24, 14, 24)));
-        JLabel legend = new JLabel("<html><font color='" + Theme.hex(Theme.DANGER) + "'>*</font> Required field</html>");
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.border()), new EmptyBorder(14, 24, 14, 24)));
+        JLabel legend = new JLabel("<html><font color='" + Theme.hex(Theme.dangerText()) + "'>*</font> Required field</html>");
         legend.setFont(Theme.font(Font.PLAIN, 11));
-        legend.setForeground(Theme.MUTED);
+        legend.setForeground(Theme.muted());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         buttons.setOpaque(false);
         buttons.add(cancel);

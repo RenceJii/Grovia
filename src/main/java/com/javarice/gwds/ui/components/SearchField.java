@@ -26,10 +26,10 @@ public class SearchField extends JTextField {
         setUI(new BasicTextFieldUI());
         setOpaque(false);
         setFont(Theme.font(Font.PLAIN, 13));
-        setForeground(Theme.TEXT);
-        setCaretColor(Theme.TEXT);
-        setSelectionColor(Theme.PRIMARY_LIGHT);
-        setSelectedTextColor(Theme.TEXT);
+        setForeground(Theme.text());
+        setCaretColor(Theme.text());
+        setSelectionColor(Theme.accentTint());
+        setSelectedTextColor(Theme.text());
         setBorder(new EmptyBorder(9, 34, 9, 12));
         setPreferredSize(new Dimension(260, 38));
         addFocusListener(new FocusAdapter() {
@@ -54,13 +54,11 @@ public class SearchField extends JTextField {
         int h = getHeight();
         ModernTextField.paintFieldBackground(g2, this, isFocusOwner());
         // magnifier
-        g2.setColor(Theme.MUTED);
-        g2.setStroke(new BasicStroke(1.6f));
         int cy = h / 2 - 1;
-        Glyphs.of("search", isFocusOwner() ? Theme.FOCUS : Theme.MUTED, 16).paintIcon(this, g2, 12, cy - 7);
+        Glyphs.of("search", isFocusOwner() ? Theme.focus() : Theme.muted(), 16).paintIcon(this, g2, 12, cy - 7);
         if (getText().isEmpty() && !isFocusOwner()) {
             g2.setFont(getFont());
-            g2.setColor(Theme.PLACEHOLDER);
+            g2.setColor(Theme.placeholder());
             int ty = (h - g2.getFontMetrics().getHeight()) / 2 + g2.getFontMetrics().getAscent();
             g2.drawString(placeholder, getInsets().left, ty);
         }

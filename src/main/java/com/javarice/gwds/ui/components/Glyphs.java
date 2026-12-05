@@ -202,6 +202,21 @@ public final class Glyphs implements Icon {
                 g2.draw(path(5.2, 5.8, 10.8, 5.8));
                 g2.draw(path(5.2, 8.2, 9.0, 8.2));
                 break;
+            case "moon":
+                g2.draw(new java.awt.geom.Arc2D.Float(3f, 2.5f, 10.5f, 10.5f, 65, 235, java.awt.geom.Arc2D.OPEN));
+                g2.draw(new java.awt.geom.Arc2D.Float(6f, 2f, 8.5f, 8.5f, 115, 165, java.awt.geom.Arc2D.OPEN));
+                break;
+            case "sun":
+                g2.draw(new Ellipse2D.Float(5f, 5f, 6f, 6f));
+                g2.draw(path(8, 1.5, 8, 3.2));
+                g2.draw(path(8, 12.8, 8, 14.5));
+                g2.draw(path(1.5, 8, 3.2, 8));
+                g2.draw(path(12.8, 8, 14.5, 8));
+                g2.draw(path(3.4, 3.4, 4.6, 4.6));
+                g2.draw(path(11.4, 11.4, 12.6, 12.6));
+                g2.draw(path(3.4, 12.6, 4.6, 11.4));
+                g2.draw(path(11.4, 4.6, 12.6, 3.4));
+                break;
             default:
                 g2.draw(new Ellipse2D.Float(2, 2, 12, 12));
         }

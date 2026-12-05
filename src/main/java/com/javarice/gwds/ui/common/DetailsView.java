@@ -67,9 +67,9 @@ public class DetailsView extends JPanel implements Scrollable {
             protected void paintComponent(java.awt.Graphics g) {
                 java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
                 g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(Theme.ACCENT_TINT);
+                g2.setColor(Theme.accentTint());
                 g2.fillRoundRect(0, 0, 40, 40, 12, 12);
-                g2.setColor(Theme.ACCENT_PRESSED);
+                g2.setColor(Theme.isDark() ? Theme.CHAMPAGNE : Theme.ACCENT_PRESSED);
                 for (int i = 0; i < 3; i++) {
                     g2.fillRoundRect(10, 12 + i * 7, 20 - (i == 2 ? 8 : 0), 3, 3, 3);
                 }
@@ -80,7 +80,7 @@ public class DetailsView extends JPanel implements Scrollable {
         add(left(icon));
         add(Box.createVerticalStrut(8));
         JLabel l = new JLabel(Toast.html(message, textWidth - 20));
-        l.setForeground(Theme.MUTED);
+        l.setForeground(Theme.muted());
         l.setFont(Theme.font(Font.PLAIN, 13));
         add(left(l));
         revalidate();
@@ -95,14 +95,14 @@ public class DetailsView extends JPanel implements Scrollable {
         }
         JLabel title = new JLabel(Toast.html(d.getTitle(), textWidth));
         title.setFont(Theme.font(Font.BOLD, 18));
-        title.setForeground(Theme.TEXT);
+        title.setForeground(Theme.text());
         title.setName("details.title");
         add(left(title));
         if (d.getSubtitle() != null && !d.getSubtitle().isEmpty()) {
             add(Box.createVerticalStrut(2));
             JLabel sub = new JLabel(Toast.html(d.getSubtitle(), textWidth));
             sub.setFont(Theme.font(Font.PLAIN, 12));
-            sub.setForeground(Theme.MUTED);
+            sub.setForeground(Theme.muted());
             add(left(sub));
         }
         if (d.getStatus() != null && !d.getStatus().isEmpty()) {
@@ -115,20 +115,20 @@ public class DetailsView extends JPanel implements Scrollable {
                 add(Box.createVerticalStrut(10));
                 JLabel s = new JLabel(r.label);
                 s.setFont(Theme.font(Font.BOLD, 12));
-                s.setForeground(Theme.BRAND);
+                s.setForeground(Theme.brand());
                 JPanel wrap = left(s);
                 wrap.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER), new EmptyBorder(0, 0, 4, 0)));
+                        BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()), new EmptyBorder(0, 0, 4, 0)));
                 add(wrap);
                 add(Box.createVerticalStrut(6));
                 continue;
             }
             JLabel k = new JLabel(r.label);
             k.setFont(Theme.font(Font.PLAIN, 11));
-            k.setForeground(Theme.MUTED);
+            k.setForeground(Theme.muted());
             JLabel v = new JLabel(Toast.html(r.value, textWidth));
             v.setFont(Theme.font(Font.PLAIN, 13));
-            v.setForeground(Theme.TEXT);
+            v.setForeground(Theme.text());
             add(left(k));
             add(Box.createVerticalStrut(1));
             add(left(v));
@@ -138,7 +138,7 @@ public class DetailsView extends JPanel implements Scrollable {
             add(Box.createVerticalStrut(6));
             JLabel s = new JLabel(d.getExtraTitle());
             s.setFont(Theme.font(Font.BOLD, 13));
-            s.setForeground(Theme.PRIMARY);
+            s.setForeground(Theme.brand());
             add(left(s));
             add(Box.createVerticalStrut(6));
             JComponent extra = d.getExtra().get();

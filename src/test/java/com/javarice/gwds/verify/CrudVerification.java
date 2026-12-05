@@ -652,6 +652,24 @@ public final class CrudVerification {
         adminRestock.setQuantityAdded(5);
         adminRestock.setUnitCost(1000);
         rejects(() -> s.restocks.create(adminRestock), "administrators cannot", "Admin blocked from recording restocks");
+
+        // Admin oversees orders and deliveries but cannot change them
+        Order seededOrder = s.orders.findAll().stream().filter(o -> o.getDelivery() != null).findFirst().orElseThrow();
+        Delivery seededDelivery = seededOrder.getDelivery();
+        OrderStatus statusBefore = seededOrder.getStatus();
+        rejects(() -> s.orders.create(OrderDraft.from(seededOrder)), "administrators cannot", "Admin blocked from placing orders");
+        rejects(() -> s.orders.update(seededOrder.getId(), OrderDraft.from(seededOrder)), "administrators cannot", "Admin blocked from editing orders");
+        rejects(() -> s.orders.advanceStatus(seededOrder.getId()), "administrators cannot", "Admin blocked from advancing orders");
+        rejects(() -> s.orders.cancel(seededOrder.getId()), "administrators cannot", "Admin blocked from cancelling orders");
+        rejects(() -> s.orders.delete(seededOrder.getId()), "administrators cannot", "Admin blocked from deleting orders");
+        rejects(() -> s.deliveries.update(seededDelivery.getId(), DeliveryDraft.from(seededDelivery)), "administrators cannot",
+                "Admin blocked from editing deliveries");
+        rejects(() -> s.deliveries.updateStatus(seededDelivery.getId(), DeliveryStatus.DELIVERED), "administrators cannot",
+                "Admin blocked from changing delivery status");
+        rejects(() -> s.deliveries.delete(seededDelivery.getId()), "administrators cannot", "Admin blocked from deleting deliveries");
+        check(seededOrder.getStatus() == statusBefore && s.orders.findById(seededOrder.getId()).isPresent()
+                && s.deliveries.findById(seededDelivery.getId()).isPresent(), "Blocked admin attempts leave orders and deliveries unchanged");
+        check(!s.orders.findAll().isEmpty() && !s.deliveries.findAll().isEmpty(), "Admin can still read every order and delivery");
         s.auth.signOut();
 
         // 2. Role-specific signup & optional Gmail linking

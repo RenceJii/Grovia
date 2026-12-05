@@ -38,6 +38,14 @@ public class RoundedPanel extends JPanel {
         return new RoundedPanel(layout, ThemePalette.GLASS_FILL, ThemePalette.GLASS_BORDER, Theme.ARC_CARD, padding);
     }
 
+    protected Color currentFill() {
+        return fill;
+    }
+
+    protected Color currentBorderColor() {
+        return borderColor;
+    }
+
     public void setFill(Color fill) {
         this.fill = fill;
         repaint();
@@ -61,8 +69,10 @@ public class RoundedPanel extends JPanel {
         float w = getWidth() - 1f;
         float h = getHeight() - 1f;
         RoundRectangle2D shape = new RoundRectangle2D.Float(0.5f, 0.5f, w, h, arc, arc);
-        if (fill != null) {
-            g2.setColor(fill);
+        Color activeFill = currentFill();
+        Color activeBorder = currentBorderColor();
+        if (activeFill != null) {
+            g2.setColor(activeFill);
             g2.fill(shape);
         }
         if (accentBarColor != null) {
@@ -72,8 +82,8 @@ public class RoundedPanel extends JPanel {
             g2.fillRect(0, 0, getWidth(), 3);
             g2.setClip(oldClip);
         }
-        if (borderColor != null) {
-            g2.setColor(borderColor);
+        if (activeBorder != null) {
+            g2.setColor(activeBorder);
             g2.setStroke(new BasicStroke(1f));
             g2.draw(shape);
         }

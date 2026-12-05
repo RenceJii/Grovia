@@ -36,7 +36,7 @@ import javax.swing.border.EmptyBorder;
  * Role-specific registration form on the right side of the login window.
  * Supports Client, Supplier, and Rider accounts with optional Gmail linking.
  */
-public class SignUpForm extends JPanel {
+public class SignUpForm extends JPanel implements Theme.Themed {
 
     public static final String ROLE_CLIENT = "Client";
     public static final String ROLE_SUPPLIER = "Supplier";
@@ -76,11 +76,11 @@ public class SignUpForm extends JPanel {
     private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.DANGER);
     private final PrimaryButton submit = new PrimaryButton("Create Account");
     private final AppButton backToSignIn = new AppButton("Back to sign in", AppButton.Variant.SECONDARY);
+    private final JScrollPane scroll;
 
     public SignUpForm(Services services) {
         super(new BorderLayout());
-        java.awt.Color warmSurface = new java.awt.Color(0xFAF9F6);
-        setBackground(warmSurface);
+        setOpaque(false);
 
         this.barangay = Fields.combo(services.areas.findAll());
         if (this.barangay.getItemCount() > 0) {
@@ -193,12 +193,19 @@ public class SignUpForm extends JPanel {
         gbc.weighty = 1;
         centerWrap.add(col, gbc);
 
-        JScrollPane scroll = new JScrollPane(centerWrap);
+        scroll = new JScrollPane(centerWrap);
         scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setBackground(warmSurface);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
         scroll.getVerticalScrollBar().setUnitIncrement(18);
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         add(scroll, BorderLayout.CENTER);
+        refreshTheme();
+    }
+
+    @Override
+    public final void refreshTheme() {
+        error.setForeground(Theme.dangerText());
     }
 
     private static JPanel verticalPanel() {
@@ -225,7 +232,8 @@ public class SignUpForm extends JPanel {
         p.setOpaque(false);
         JLabel l = new JLabel(text);
         l.setFont(Theme.font(Font.BOLD, 12));
-        l.setForeground(com.javarice.gwds.ui.theme.ThemePalette.SLATE_600);
+        l.setForeground(Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.ON_DARK_MUTED
+                : com.javarice.gwds.ui.theme.ThemePalette.SLATE_600);
         l.setLabelFor(input);
         p.add(l, BorderLayout.NORTH);
         p.add(stretch(input, height), BorderLayout.CENTER);

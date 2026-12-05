@@ -129,19 +129,19 @@ public class DeliveryForm extends FormPanel {
         Order o = currentOrder();
         ServiceArea a = (ServiceArea) area.getSelectedItem();
         if (a == null) {
-            preview.setForeground(Theme.MUTED);
+            preview.setForeground(Theme.muted());
             preview.setText("Select a barangay to compute the distance-based delivery fee.");
             return;
         }
         boolean member = o != null && o.getCustomer().isMember();
         DeliveryQuote q = services.deliveries.quote(a, member);
         if (!q.isWithinServiceArea()) {
-            preview.setForeground(Theme.DANGER);
+            preview.setForeground(Theme.dangerText());
             preview.setText("Outside the service area: " + q.getMessage());
             return;
         }
-        preview.setForeground(Theme.PRIMARY_DARK);
-        preview.setText("<html>Delivery fee: " + Format.peso(q.getFee()) + "  <font color='" + Theme.hex(Theme.MUTED) + "'>("
+        preview.setForeground(Theme.text());
+        preview.setText("<html>Delivery fee: " + Format.peso(q.getFee()) + "  <font color='" + Theme.hex(Theme.muted()) + "'>("
                 + q.getMessage() + (q.getDiscountAmount() > 0 ? ", member discount -" + Format.peso(q.getDiscountAmount()) : "")
                 + ")</font></html>");
     }

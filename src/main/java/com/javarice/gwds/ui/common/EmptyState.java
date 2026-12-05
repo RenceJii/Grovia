@@ -29,7 +29,7 @@ public class EmptyState extends JPanel {
 
     public EmptyState(String actionLabel, AppButton.Variant variant, Runnable onAction) {
         super(new GridBagLayout());
-        setBackground(Color.WHITE);
+        setBackground(Theme.surface());
         JPanel box = new JPanel();
         box.setOpaque(false);
         box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
@@ -38,9 +38,9 @@ public class EmptyState extends JPanel {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(Theme.PRIMARY_LIGHT);
+                g2.setColor(Theme.accentTint());
                 g2.fillOval(0, 0, 64, 64);
-                g2.setColor(Theme.PRIMARY);
+                g2.setColor(Theme.isDark() ? Theme.CHAMPAGNE : Theme.PRIMARY);
                 g2.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.drawRoundRect(18, 20, 28, 26, 6, 6);
                 g2.drawLine(18, 29, 46, 29);
@@ -54,10 +54,10 @@ public class EmptyState extends JPanel {
         icon.setMaximumSize(d);
         icon.setAlignmentX(Component.CENTER_ALIGNMENT);
         title.setFont(Theme.font(Font.BOLD, 16));
-        title.setForeground(Theme.TEXT);
+        title.setForeground(Theme.text());
         title.setAlignmentX(Component.CENTER_ALIGNMENT);
         hint.setFont(Theme.font(Font.PLAIN, 13));
-        hint.setForeground(Theme.MUTED);
+        hint.setForeground(Theme.muted());
         hint.setAlignmentX(Component.CENTER_ALIGNMENT);
         action = new AppButton(actionLabel, variant);
         action.setAlignmentX(Component.CENTER_ALIGNMENT);

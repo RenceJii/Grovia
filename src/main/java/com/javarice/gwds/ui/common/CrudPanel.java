@@ -52,7 +52,7 @@ import javax.swing.table.TableRowSorter;
  * search and filter controls, Add / View / Edit / Delete buttons, a JTable bound to the
  * in-memory collection, an empty state and a live details panel.
  */
-public class CrudPanel<T> extends JPanel implements Refreshable {
+public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
 
     private final ModuleController<T> controller;
     private final RecordTableModel<T> model;
@@ -72,6 +72,8 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
     private final EmptyState emptyNoMatch;
     private final DetailsView details = new DetailsView(205);
     private final JLabel countLabel = new JLabel();
+    private final JScrollPane tableScroll;
+    private final JScrollPane detailsScroll;
     private String visibleCard = "table";
 
     public CrudPanel(ModuleController<T> controller) {
@@ -89,10 +91,10 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
         JLabel title = new JLabel(controller.title());
         title.setFont(Theme.display(30));
-        title.setForeground(Theme.TEXT);
+        title.setForeground(Theme.text());
         JLabel desc = new JLabel(controller.description());
         desc.setFont(Theme.font(Font.PLAIN, 13));
-        desc.setForeground(Theme.MUTED);
+        desc.setForeground(Theme.muted());
         titles.add(title);
         titles.add(Box.createVerticalStrut(3));
         titles.add(desc);
@@ -176,9 +178,9 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
             sorter.setSortable(i, controller.columns().get(i).kind() != com.javarice.gwds.ui.table.Column.Kind.IMAGE);
         }
         TableStyler.apply(table, controller.columns());
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getViewport().setBackground(Color.WHITE);
+        tableScroll = new JScrollPane(table);
+        tableScroll.setBorder(BorderFactory.createEmptyBorder());
+        tableScroll.getViewport().setBackground(Theme.surface());
 
         emptyNoData = new EmptyState("+  " + controller.addLabel(), AppButton.Variant.PRIMARY, this::onAdd);
         emptyNoData.setTexts(controller.emptyTitle(), controller.emptyHint());
@@ -186,7 +188,7 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         emptyNoMatch = new EmptyState("Clear search and filters", AppButton.Variant.SECONDARY, this::clearFilters);
         emptyNoMatch.setTexts("No matching records", "Nothing matches your search or filter. Try different keywords.");
         tableHolder.setOpaque(false);
-        tableHolder.add(scroll, "table");
+        tableHolder.add(tableScroll, "table");
         tableHolder.add(emptyNoData, "empty");
         tableHolder.add(emptyNoMatch, "nomatch");
 
@@ -199,17 +201,17 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         detailsCard.setPreferredSize(new Dimension(290, 100));
         JLabel detailsHeader = new JLabel("Record details");
         detailsHeader.setFont(Theme.font(Font.BOLD, 14));
-        detailsHeader.setForeground(Theme.TEXT);
+        detailsHeader.setForeground(Theme.text());
         detailsHeader.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new EmptyBorder(1, 8, 1, 0)));
         detailsCard.add(detailsHeader, BorderLayout.NORTH);
-        JScrollPane detailsScroll = new JScrollPane(details);
+        detailsScroll = new JScrollPane(details);
         detailsScroll.setBorder(BorderFactory.createEmptyBorder());
         detailsScroll.setViewportBorder(null);
         detailsScroll.setOpaque(true);
-        detailsScroll.setBackground(Color.WHITE);
+        detailsScroll.setBackground(Theme.surface());
         detailsScroll.getViewport().setOpaque(true);
-        detailsScroll.getViewport().setBackground(Color.WHITE);
+        detailsScroll.getViewport().setBackground(Theme.surface());
         detailsScroll.getVerticalScrollBar().setUnitIncrement(16);
         detailsScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         detailsCard.add(detailsScroll, BorderLayout.CENTER);
@@ -220,11 +222,11 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         center.add(detailsCard, BorderLayout.EAST);
 
         countLabel.setFont(Theme.font(Font.PLAIN, 12));
-        countLabel.setForeground(Theme.MUTED);
+        countLabel.setForeground(Theme.muted());
         JLabel keys = new JLabel("Double-click a row to view it" + (controller.canDelete() ? ", Del to delete" : "")
                 + (controller.canAdd() ? ", Ctrl+N to add" : "") + ", F11 for full screen");
         keys.setFont(Theme.font(Font.PLAIN, 12));
-        keys.setForeground(Theme.MUTED);
+        keys.setForeground(Theme.muted());
         JPanel south = new JPanel(new BorderLayout());
         south.setOpaque(false);
         south.add(countLabel, BorderLayout.WEST);
@@ -366,6 +368,15 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         return true;
     }
 
+    @Override
+    public void refreshTheme() {
+        table.setBackground(Theme.surface());
+        tableScroll.getViewport().setBackground(Theme.surface());
+        detailsScroll.setBackground(Theme.surface());
+        detailsScroll.getViewport().setBackground(Theme.surface());
+        onSelectionChanged();
+    }
+
     private void onSelectionChanged() {
         T sel = getSelected();
         viewButton.setEnabled(sel != null);
@@ -375,9 +386,10 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
             extraButtons.get(i).setEnabled(extras.get(i).isEnabledFor(sel));
         }
         if (sel == null) {
-            details.showPlaceholder(model.getRowCount() == 0
-                    ? "There are no records yet. Use \"" + controller.addLabel() + "\" to create one."
-                    : "Select a record from the table to see its full details here.");
+            details.showPlaceholder(model.getRowCount() > 0
+                    ? "Select a record from the table to see its full details here."
+                    : controller.canAdd() ? "There are no records yet. Use \"" + controller.addLabel() + "\" to create one."
+                    : "There are no records yet.");
         } else {
             details.show(controller.details(sel));
         }
@@ -406,7 +418,7 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
     private void showDetailsDialog(RecordDetails d) {
         JDialog dialog = new JDialog(owner(), controller.entityName() + " Details", JDialog.ModalityType.APPLICATION_MODAL);
         JPanel root = new JPanel(new BorderLayout());
-        root.setBackground(Color.WHITE);
+        root.setBackground(Theme.surface());
         JPanel topStripe = new JPanel() {
             @Override
             protected void paintComponent(java.awt.Graphics g) {
@@ -423,15 +435,15 @@ public class CrudPanel<T> extends JPanel implements Refreshable {
         view.setBorder(new EmptyBorder(20, 24, 12, 24));
         JScrollPane sp = new JScrollPane(view);
         sp.setBorder(BorderFactory.createEmptyBorder());
-        sp.getViewport().setBackground(Color.WHITE);
+        sp.getViewport().setBackground(Theme.surface());
         sp.getVerticalScrollBar().setUnitIncrement(16);
         root.add(sp, BorderLayout.CENTER);
         AppButton close = new AppButton("Close", AppButton.Variant.PRIMARY);
         close.addActionListener(e -> dialog.dispose());
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        footer.setBackground(Theme.BG);
+        footer.setBackground(Theme.canvas());
         footer.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.BORDER), new EmptyBorder(14, 24, 14, 24)));
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.border()), new EmptyBorder(14, 24, 14, 24)));
         footer.add(close);
         root.add(footer, BorderLayout.SOUTH);
         dialog.setContentPane(root);

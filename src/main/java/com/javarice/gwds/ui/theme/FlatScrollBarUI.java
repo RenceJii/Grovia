@@ -40,7 +40,7 @@ public class FlatScrollBarUI extends BasicScrollBarUI {
 
     @Override
     protected void paintTrack(Graphics g, JComponent c, Rectangle r) {
-        g.setColor(Color.WHITE);
+        g.setColor(Theme.surface());
         g.fillRect(r.x, r.y, r.width, r.height);
     }
 
@@ -51,7 +51,11 @@ public class FlatScrollBarUI extends BasicScrollBarUI {
         }
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setColor(isDragging || isThumbRollover() ? new Color(0xAAAAAA) : new Color(0xD4D4D4));
+        if (Theme.isDark()) {
+            g2.setColor(isDragging || isThumbRollover() ? ThemePalette.DARK_BORDER_STRONG : ThemePalette.DARK_BORDER);
+        } else {
+            g2.setColor(isDragging || isThumbRollover() ? new Color(0xAAAAAA) : new Color(0xD4D4D4));
+        }
         int pad = 3;
         g2.fillRoundRect(r.x + pad, r.y + pad, r.width - pad * 2, r.height - pad * 2, 8, 8);
         g2.dispose();

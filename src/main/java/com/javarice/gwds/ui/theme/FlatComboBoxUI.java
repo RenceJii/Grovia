@@ -39,8 +39,8 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
     protected void installDefaults() {
         super.installDefaults();
         comboBox.setOpaque(false);
-        comboBox.setBackground(Color.WHITE);
-        comboBox.setForeground(Theme.TEXT);
+        comboBox.setBackground(Theme.surface());
+        comboBox.setForeground(Theme.text());
         comboBox.setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 6));
         comboBox.setFont(Theme.font(java.awt.Font.PLAIN, 13));
     }
@@ -68,7 +68,7 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(isEnabled() ? Theme.MUTED : new Color(0xBBBBBB));
+                g2.setColor(isEnabled() ? Theme.muted() : Theme.mutedLight());
                 g2.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 int cx = getWidth() / 2 - 2;
                 int cy = getHeight() / 2;
@@ -90,8 +90,12 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
         BasicComboPopup popup = new BasicComboPopup(comboBox) {
             @Override
             public void show() {
-                // read at every opening, so the properties may be set after the combo box is built
                 list.setFixedCellHeight(Boolean.TRUE.equals(comboBox.getClientProperty(VARIABLE_ROW_HEIGHT)) ? -1 : ROW_HEIGHT);
+                list.setBackground(Theme.surface());
+                list.setForeground(Theme.text());
+                list.setSelectionBackground(Theme.accentTint());
+                list.setSelectionForeground(Theme.text());
+                setBorder(BorderFactory.createLineBorder(Theme.border()));
                 super.show();
             }
 
@@ -116,10 +120,10 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
             f.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 0));
             f.setOpaque(false);
             f.setFont(Theme.font(java.awt.Font.PLAIN, 13));
-            f.setForeground(Theme.TEXT);
-            f.setCaretColor(Theme.TEXT);
-            f.setSelectionColor(Theme.PRIMARY_LIGHT);
-            f.setSelectedTextColor(Theme.TEXT);
+            f.setForeground(Theme.text());
+            f.setCaretColor(Theme.text());
+            f.setSelectionColor(Theme.accentTint());
+            f.setSelectedTextColor(Theme.text());
         }
         return editor;
     }
@@ -145,8 +149,8 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
         ListCellRenderer<Object> renderer = (ListCellRenderer<Object>) comboBox.getRenderer();
         java.awt.Component comp = renderer.getListCellRendererComponent(listBox, comboBox.getSelectedItem(), -1, false, false);
         comp.setFont(comboBox.getFont());
-        comp.setForeground(comboBox.isEnabled() ? Theme.TEXT : Theme.MUTED);
-        comp.setBackground(Color.WHITE);
+        comp.setForeground(comboBox.isEnabled() ? Theme.text() : Theme.muted());
+        comp.setBackground(Theme.surface());
         if (comp instanceof JComponent) {
             ((JComponent) comp).setOpaque(false);
         }

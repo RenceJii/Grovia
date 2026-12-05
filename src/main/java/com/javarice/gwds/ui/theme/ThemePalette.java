@@ -95,6 +95,32 @@ public final class ThemePalette {
     public static final Color DANGER_50 = new Color(0xFEF2F2);
     public static final Color NEUTRAL = new Color(0x475569);
 
+    // ---- Dark Luxury Palette (Obsidian Midnight + Sapphire + Champagne Gold)
+    public static final Color DARK_CANVAS = new Color(0x070D19);
+    public static final Color DARK_TOPBAR = new Color(0x0B1324);
+    public static final Color DARK_SURFACE = new Color(0x0E182B);
+    public static final Color DARK_SURFACE_ELEVATED = new Color(0x162238);
+    public static final Color DARK_STRIPE = new Color(0x121C32);
+    public static final Color DARK_HOVER = new Color(0x1B2945);
+    public static final Color DARK_SELECTED = new Color(0x2D2312);
+    public static final Color DARK_GOLD_WASH = new Color(0x241D11);
+    public static final Color DARK_BORDER = new Color(0x24334F);
+    public static final Color DARK_BORDER_STRONG = new Color(0x3B4F78);
+    public static final Color DARK_HAIRLINE = new Color(0x1A253C);
+    public static final Color DARK_TEXT = new Color(0xF8FAFC);
+    public static final Color DARK_MUTED = new Color(0x94A3B8);
+    public static final Color DARK_MUTED_LIGHT = new Color(0x64748B);
+    public static final Color DARK_BRAND = new Color(0x93C5FD);
+    public static final Color DARK_BRAND_TINT = new Color(0x172554);
+    public static final Color DARK_ACCENT_TINT = new Color(0x342710);
+    public static final Color DARK_DANGER_BG = new Color(0x2B141A);
+    public static final Color DARK_DANGER_BORDER = new Color(0x7F1D1D);
+    public static final Color DARK_DANGER_TEXT = new Color(0xFCA5A5);
+    public static final Color DARK_SUCCESS_TEXT = new Color(0x4ADE80);
+    public static final Color DARK_WARNING_TEXT = new Color(0xFBBF24);
+    public static final Color DARK_INFO_TEXT = new Color(0x93C5FD);
+    public static final Color DARK_CHART_GRID = new Color(0x1C2840);
+
     private ThemePalette() {
     }
 

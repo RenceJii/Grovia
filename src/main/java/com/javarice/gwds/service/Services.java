@@ -41,6 +41,8 @@ public final class Services {
         this.auth = new AuthService(store, administrators, customers, suppliers, riders);
         this.products.setCurrentUserProvider(this.auth::signedIn);
         this.restocks.setCurrentUserProvider(this.auth::signedIn);
+        this.orders.setCurrentUserProvider(this.auth::signedIn);
+        this.deliveries.setCurrentUserProvider(this.auth::signedIn);
     }
 
     /** Empty data store (used by tests). */

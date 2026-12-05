@@ -1,6 +1,7 @@
 package com.javarice.gwds.ui.components;
 
 import com.javarice.gwds.ui.theme.Theme;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -101,7 +102,7 @@ public class BarChart extends JComponent {
         g2.setFont(Theme.font(Font.PLAIN, 11));
         FontMetrics fm = g2.getFontMetrics();
         if (keys.isEmpty() || max <= 0) {
-            g2.setColor(Theme.MUTED);
+            g2.setColor(Theme.muted());
             String msg = "No data yet";
             g2.drawString(msg, (getWidth() - fm.stringWidth(msg)) / 2, getHeight() / 2);
             g2.dispose();
@@ -124,9 +125,9 @@ public class BarChart extends JComponent {
         int plotH = bottom - top;
         for (int i = 0; i <= 3; i++) {
             int y = bottom - plotH * i / 3;
-            g2.setColor(i == 0 ? Theme.BORDER : new java.awt.Color(0xEEEEEE));
+            g2.setColor(i == 0 ? Theme.border() : Theme.chartGrid());
             g2.drawLine(left, y, right, y);
-            g2.setColor(Theme.MUTED);
+            g2.setColor(Theme.muted());
             String label = shortMoney(niceMax * i / 3);
             g2.drawString(label, left - 8 - fm.stringWidth(label), y + fm.getAscent() / 2 - 1);
         }
@@ -137,16 +138,18 @@ public class BarChart extends JComponent {
             double v = data.get(keys.get(i));
             int h = (int) Math.round(plotH * v / niceMax);
             int x = (int) Math.round(left + slot * i + (slot - barW) / 2);
-            g2.setColor(i == hover ? BAR_HOVER : i == maxIndex ? Theme.ACCENT : Theme.CHART); // gold marks the top bar
+            Color barColor = Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART;
+            Color hoverColor = Theme.isDark() ? Theme.CHAMPAGNE : Theme.BRAND;
+            g2.setColor(i == hover ? hoverColor : i == maxIndex ? Theme.ACCENT : barColor);
             if (h > 0) {
                 g2.fill(roundedEnd(x, bottom - h, barW, h, true));
             }
             hit.add(new Rectangle((int) (left + slot * i), top, (int) slot, plotH + 4));
-            g2.setColor(Theme.MUTED);
+            g2.setColor(Theme.muted());
             String k = keys.get(i);
             g2.drawString(k, (int) (left + slot * i + (slot - fm.stringWidth(k)) / 2), bottom + fm.getAscent() + 6);
             if ((i == maxIndex || i == n - 1) && v > 0) {
-                g2.setColor(Theme.TEXT);
+                g2.setColor(Theme.text());
                 g2.setFont(Theme.font(Font.BOLD, 11));
                 String lbl = shortMoney(v);
                 g2.drawString(lbl, x + (barW - g2.getFontMetrics().stringWidth(lbl)) / 2, bottom - h - 6);
@@ -166,21 +169,23 @@ public class BarChart extends JComponent {
         int n = keys.size();
         double slot = (double) (getHeight() - top - 4) / n;
         int barH = (int) Math.max(8, Math.min(22, slot * 0.6));
-        g2.setColor(Theme.BORDER);
+        g2.setColor(Theme.border());
         g2.drawLine(left, top, left, getHeight() - 4);
         for (int i = 0; i < n; i++) {
             double v = data.get(keys.get(i));
             int w = (int) Math.round((right - left) * v / niceMax);
             int y = (int) Math.round(top + slot * i + (slot - barH) / 2);
-            g2.setColor(Theme.MUTED);
+            g2.setColor(Theme.muted());
             String k = keys.get(i);
             g2.drawString(k, left - 10 - fm.stringWidth(k), y + barH / 2 + fm.getAscent() / 2 - 1);
-            g2.setColor(i == hover ? BAR_HOVER : i == maxIndex ? Theme.ACCENT : Theme.CHART); // gold marks the top bar
+            Color barColor = Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART;
+            Color hoverColor = Theme.isDark() ? Theme.CHAMPAGNE : Theme.BRAND;
+            g2.setColor(i == hover ? hoverColor : i == maxIndex ? Theme.ACCENT : barColor);
             if (w > 0) {
                 g2.fill(roundedEnd(left + 1, y, w, barH, false));
             }
             hit.add(new Rectangle(0, (int) (top + slot * i), getWidth(), (int) slot));
-            g2.setColor(Theme.TEXT);
+            g2.setColor(Theme.text());
             g2.setFont(Theme.font(i == maxIndex ? Font.BOLD : Font.PLAIN, 11));
             g2.drawString(shortMoney(v), left + w + 8, y + barH / 2 + fm.getAscent() / 2 - 1);
             g2.setFont(Theme.font(Font.PLAIN, 11));

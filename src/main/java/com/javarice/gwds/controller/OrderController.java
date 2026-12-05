@@ -1,14 +1,10 @@
 package com.javarice.gwds.controller;
 
-import com.javarice.gwds.model.FulfillmentType;
 import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
-import com.javarice.gwds.ui.components.AppButton;
-import com.javarice.gwds.ui.components.Dialogs;
-import com.javarice.gwds.ui.forms.OrderForm;
 import com.javarice.gwds.ui.table.Column;
 import com.javarice.gwds.util.Format;
 import java.awt.Window;
@@ -16,7 +12,8 @@ import java.util.List;
 import javax.swing.JComponent;
 
 /**
- * Orders module: place and manage orders (Use case 2).
+ * Orders module as the administrator sees it: read-only oversight of every order (Use case 2).
+ * Clients place and cancel orders and suppliers fulfil them, each through their own subclass.
  */
 public class OrderController extends ModuleController<Order> {
 
@@ -31,7 +28,27 @@ public class OrderController extends ModuleController<Order> {
 
     @Override
     public String description() {
-        return "Place and manage orders. Wholesale and member pricing apply automatically; stock is checked on save.";
+        return "Oversee every order on the platform. View only: clients place orders and suppliers fulfil them.";
+    }
+
+    @Override
+    public boolean canAdd() {
+        return false;
+    }
+
+    @Override
+    public boolean canEdit() {
+        return false;
+    }
+
+    @Override
+    public boolean canDelete() {
+        return false;
+    }
+
+    @Override
+    public String emptyHint() {
+        return "Orders appear here when clients place them.";
     }
 
     @Override
@@ -140,59 +157,20 @@ public class OrderController extends ModuleController<Order> {
         return new com.javarice.gwds.ui.components.OrderLinesView(o.getItems(), true);
     }
 
+    // The administrator only oversees orders: no create, edit, delete or status actions here.
+
     @Override
     public Order create(Window owner) {
-        OrderForm form = new OrderForm(services, (Order) null);
-        return showForm(owner, "New Order", "Select the customer, build the cart and choose delivery or store pickup.",
-                form, "Place Order", () -> services.orders.create(form.toDraft()));
+        return null;
     }
 
     @Override
     public Order edit(Window owner, Order o) {
-        OrderForm form = new OrderForm(services, o);
-        return showForm(owner, "Edit Order " + o.getCode(), "Changes to items re-check stock; cancelling returns items to stock.",
-                form, "Save Changes", () -> services.orders.update(o.getId(), form.toDraft()));
-    }
-
-    @Override
-    protected String deleteWarning(Order o) {
-        if (services.orders.deleteRestoresStock(o)) {
-            StringBuilder back = new StringBuilder();
-            for (OrderItem i : o.getItems()) {
-                back.append(back.length() == 0 ? "" : ", ").append(i.getQuantity()).append(' ').append(i.getProduct().getUnit())
-                        .append(' ').append(i.getProduct().getName());
-            }
-            return "Returned to stock: " + back + ".";
-        }
-        return "This order is " + o.getStatus() + "; stock will not be changed.";
+        return null;
     }
 
     @Override
     protected void deleteRecord(Order o) throws ValidationException {
-        services.orders.delete(o.getId());
-    }
-
-    @Override
-    public List<ExtraAction<Order>> extraActions() {
-        return List.of(
-                new ExtraAction<>("Advance Status", AppButton.Variant.PRIMARY,
-                        o -> o.getStatus() != OrderStatus.COMPLETED && o.getStatus() != OrderStatus.CANCELLED,
-                        (owner, o) -> {
-                            OrderStatus before = o.getStatus();
-                            services.orders.advanceStatus(o.getId());
-                            return o.getCode() + " moved from " + before + " to " + o.getStatus() + ".";
-                        }),
-                new ExtraAction<>("Cancel Order", AppButton.Variant.SECONDARY,
-                        o -> o.getStatus() != OrderStatus.CANCELLED && o.getStatus() != OrderStatus.DELIVERED
-                                && o.getStatus() != OrderStatus.COMPLETED,
-                        (owner, o) -> {
-                            if (!Dialogs.confirm(owner, "Cancel Order", "Cancel " + o.getCode() + "? Its items return to stock"
-                                    + (o.getFulfillment() == FulfillmentType.DELIVERY ? " and the delivery is marked Failed / Returned." : "."),
-                                    "Cancel Order")) {
-                                return null;
-                            }
-                            services.orders.cancel(o.getId());
-                            return o.getCode() + " was cancelled and its items were returned to stock.";
-                        }));
+        throw new ValidationException("Orders cannot be deleted from this page.");
     }
 }

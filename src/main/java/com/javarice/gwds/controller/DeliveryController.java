@@ -2,20 +2,17 @@ package com.javarice.gwds.controller;
 
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliveryStatus;
-import com.javarice.gwds.service.DeliveryDraft;
 import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
-import com.javarice.gwds.ui.components.AppButton;
-import com.javarice.gwds.ui.forms.DeliveryForm;
 import com.javarice.gwds.ui.table.Column;
 import com.javarice.gwds.util.Format;
 import java.awt.Window;
 import java.util.ArrayList;
 import java.util.List;
-import javax.swing.JOptionPane;
 
 /**
- * Deliveries module: Cebu City delivery fees and tracking (Use case 3).
+ * Deliveries module as the administrator sees it: read-only oversight of Cebu City deliveries
+ * (Use case 3). Suppliers assign riders and riders update deliveries, each through their own page.
  */
 public class DeliveryController extends ModuleController<Delivery> {
 
@@ -30,7 +27,7 @@ public class DeliveryController extends ModuleController<Delivery> {
 
     @Override
     public String description() {
-        return "Track Cebu City deliveries. Fees are distance-based; destinations beyond the limit are rejected.";
+        return "Oversee Cebu City deliveries. View only: suppliers assign riders and riders update deliveries.";
     }
 
     @Override
@@ -39,13 +36,23 @@ public class DeliveryController extends ModuleController<Delivery> {
     }
 
     @Override
-    public String addLabel() {
-        return "Schedule Delivery";
+    public boolean canAdd() {
+        return false;
+    }
+
+    @Override
+    public boolean canEdit() {
+        return false;
+    }
+
+    @Override
+    public boolean canDelete() {
+        return false;
     }
 
     @Override
     public String emptyHint() {
-        return "Deliveries are created with delivery orders, or here for pickup orders that need delivery.";
+        return "Deliveries appear here when clients place delivery orders.";
     }
 
     @Override
@@ -117,63 +124,20 @@ public class DeliveryController extends ModuleController<Delivery> {
                 .field("Last updated", Format.dateTime(d.getLastUpdated()));
     }
 
+    // The administrator only oversees deliveries: no scheduling, editing, deleting or status actions here.
+
     @Override
     public Delivery create(Window owner) {
-        if (services.deliveries.ordersWithoutDelivery().isEmpty()) {
-            JOptionPane.showMessageDialog(owner,
-                    "Every open order already has a delivery record.\nDeliveries are created automatically with new delivery orders.",
-                    "Schedule Delivery", JOptionPane.INFORMATION_MESSAGE);
-            return null;
-        }
-        DeliveryForm form = new DeliveryForm(services, null);
-        return showForm(owner, "Schedule Delivery", "Convert a store-pickup order into a Cebu City delivery.", form,
-                "Schedule Delivery", () -> services.deliveries.create(form.toDraft()));
+        return null;
     }
 
     @Override
     public Delivery edit(Window owner, Delivery d) {
-        DeliveryForm form = new DeliveryForm(services, d);
-        return showForm(owner, "Edit Delivery " + d.getCode(), "Update the destination, dispatch details or tracking status.",
-                form, "Save Changes", () -> services.deliveries.update(d.getId(), form.toDraft()));
-    }
-
-    @Override
-    protected String deleteWarning(Delivery d) {
-        return d.getOrder().getCode() + " will become a store-pickup order and its delivery fee of "
-                + Format.peso(d.getDeliveryFee()) + " will be removed from the total.";
+        return null;
     }
 
     @Override
     protected void deleteRecord(Delivery d) throws ValidationException {
-        services.deliveries.delete(d.getId());
-    }
-
-    @Override
-    public List<ExtraAction<Delivery>> extraActions() {
-        return List.of(
-                new ExtraAction<>("Out for Delivery", AppButton.Variant.PRIMARY,
-                        d -> d.getStatus() == DeliveryStatus.PENDING || d.getStatus() == DeliveryStatus.FAILED,
-                        (owner, d) -> {
-                            if (!d.hasDispatch()) {
-                                String rider = JOptionPane.showInputDialog(owner, "Dispatch details (rider and vehicle):",
-                                        "Out for Delivery", JOptionPane.QUESTION_MESSAGE);
-                                if (rider == null) {
-                                    return null;
-                                }
-                                DeliveryDraft draft = DeliveryDraft.from(d);
-                                draft.setDispatchDetails(rider);
-                                draft.setStatus(DeliveryStatus.OUT_FOR_DELIVERY);
-                                services.deliveries.update(d.getId(), draft);
-                            } else {
-                                services.deliveries.updateStatus(d.getId(), DeliveryStatus.OUT_FOR_DELIVERY);
-                            }
-                            return d.getCode() + " is out for delivery. The customer can now track it.";
-                        }),
-                new ExtraAction<>("Mark Delivered", AppButton.Variant.SECONDARY,
-                        d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
-                        (owner, d) -> {
-                            services.deliveries.updateStatus(d.getId(), DeliveryStatus.DELIVERED);
-                            return d.getCode() + " was delivered to " + d.getBarangay() + ". Delivery record saved.";
-                        }));
+        throw new ValidationException("Deliveries cannot be deleted from this page.");
     }
 }

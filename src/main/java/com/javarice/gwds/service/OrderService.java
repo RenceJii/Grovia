@@ -1,6 +1,7 @@
 package com.javarice.gwds.service;
 
 import com.javarice.gwds.data.DataStore;
+import com.javarice.gwds.model.Administrator;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliveryStatus;
@@ -10,6 +11,7 @@ import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.model.Supplier;
+import com.javarice.gwds.model.User;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,10 +31,21 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     private final DataStore store;
     private final DeliveryService deliveries;
+    private java.util.function.Supplier<User> currentUser = () -> null;
 
     public OrderService(DataStore store, DeliveryService deliveries) {
         this.store = store;
         this.deliveries = deliveries;
+    }
+
+    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
+        this.currentUser = provider == null ? () -> null : provider;
+    }
+
+    /** Administrators oversee orders; clients place them and suppliers fulfil them. */
+    private void requireNotAdmin() throws ValidationException {
+        Validators.require(!(currentUser.get() instanceof Administrator),
+                "Administrators cannot create, change, or delete orders. Clients place orders and suppliers fulfil them.");
     }
 
     // ------------------------------------------------------------------ pricing
@@ -71,6 +84,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     @Override
     public Order create(OrderDraft d) throws ValidationException {
+        requireNotAdmin();
         return Tx.run(store, () -> {
             validateCommon(d);
             Validators.require(d.getStatus() == OrderStatus.PENDING || d.getStatus() == OrderStatus.PREPARING,
@@ -110,6 +124,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     @Override
     public Order update(int id, OrderDraft d) throws ValidationException {
+        requireNotAdmin(); // also covers every role method that saves through update
         return Tx.run(store, () -> {
             Order o = require(id);
             validateCommon(d);
@@ -177,6 +192,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     /** Moves the order to the next step of its life cycle. */
     public Order advanceStatus(int id) throws ValidationException {
+        requireNotAdmin(); // checked first so the admin gets the permission message, not a status one
         return Tx.run(store, () -> {
             Order o = require(id);
             OrderStatus next;
@@ -206,6 +222,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
     }
 
     public Order cancel(int id) throws ValidationException {
+        requireNotAdmin();
         return Tx.run(store, () -> {
             Order o = require(id);
             Validators.require(o.getStatus() != OrderStatus.CANCELLED, o.getCode() + " is already cancelled.");
@@ -333,6 +350,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     @Override
     public void delete(int id) throws ValidationException {
+        requireNotAdmin();
         Tx.run(store, () -> {
             Order o = require(id);
             Validators.require(o.getDelivery() == null || o.getDelivery().getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,

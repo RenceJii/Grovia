@@ -82,6 +82,7 @@ public final class UiCrudVerification {
         watchdog.start();
 
         edt(() -> {
+            Theme.setMode(Theme.Mode.LIGHT);
             Theme.install();
             sv = Services.withSampleData();
             frame = new MainFrame(sv);
@@ -110,6 +111,18 @@ public final class UiCrudVerification {
         });
         Thread.sleep(1400); // let the floating cards finish drifting in
         shot(login.getRootPane(), "login");
+        edt(() -> {
+            byName(login.getContentPane(), "login.themeToggle", AbstractButton.class).doClick();
+            return null;
+        });
+        Thread.sleep(150);
+        check(edt(() -> Theme.isDark()), "Theme: login toggle switches to Dark Mode");
+        shot(login.getRootPane(), "login-dark");
+        edt(() -> {
+            byName(login.getContentPane(), "login.themeToggle", AbstractButton.class).doClick();
+            return null;
+        });
+        check(edt(() -> !Theme.isDark()), "Theme: login toggle switches back to Light Mode");
         edt(() -> {
             byName(login.getContentPane(), "login.username", JTextField.class).setText("admin");
             byName(login.getContentPane(), "login.password", javax.swing.JPasswordField.class).setText("wrong");
@@ -450,128 +463,33 @@ public final class UiCrudVerification {
         synced(p, "after delete");
     }
 
+    /** The administrator oversees orders: every order is listed and viewable, nothing can be changed. */
     private static void orders() throws Exception {
         CrudPanel<Order> p = panel("orders");
-        Product jasmine = find(sv.products.findAll(), x -> x.getName().equals("Jasmine Rice"));
-        Product onion = find(sv.products.findAll(), x -> x.getName().equals("Red Onion"));
-        int sj = jasmine.getStockQuantity();
-        int so = onion.getStockQuantity();
-        int before = rows(p);
-        click(p.getAddButton(), w -> {
-            selectCombo(w, "Customer", o -> o.toString().startsWith("Philippe Polancos"));
-            press(w, "Place Order");
-            expectError(w, "at least one product", "order with empty cart rejected");
-            selectCombo(w, "Product", o -> o == jasmine);
-            setText(w, "Quantity", "99999");
-            press(w, "Add to Cart");
-            check(labelByName(w, "order.cartMessage").contains("Insufficient stock"), "cart refuses quantity above stock");
-            setText(w, "Quantity", "10");
-            press(w, "Add to Cart");
-            selectCombo(w, "Product", o -> o == onion);
-            setText(w, "Quantity", "5");
-            press(w, "Add to Cart");
-            check(tableRows(w, "order.cart") == 2, "cart lists two products");
-            selectCombo(w, "Delivery Barangay", o -> o.toString().startsWith("Adlaon"));
-            check(labelByName(w, "order.deliveryNote").contains("Outside the service area"), "form warns destination beyond limit");
-            press(w, "Place Order");
-            expectError(w, "beyond", "order to barangay beyond 20 km rejected");
-            selectCombo(w, "Delivery Barangay", o -> o.toString().startsWith("Guadalupe"));
-            shot(((JDialog) w).getRootPane(), "dialog-new-order");
-            press(w, "Place Order");
-        });
-        Order o = sv.orders.findAll().stream().filter(x -> x.getCustomer().getFullName().equals("Philippe Polancos"))
-                .reduce((a, b) -> b).orElse(null);
-        check(o != null && rows(p) == before + 1 && o.getItems().size() == 2, "CREATE: order placed and listed");
-        check(jasmine.getStockQuantity() == sj - 10 && onion.getStockQuantity() == so - 5, "CREATE: inventory updated");
-        check(o.getDelivery() != null && Math.abs(o.getDeliveryFee() - 72.64) < 0.001, "CREATE: Cebu City delivery fee computed (72.64)");
-        check(Toast.lastMessage().contains("created successfully"), "CREATE: success notification shown");
+        check(rows(p) == sv.orders.findAll().size(), "READ: admin sees every order on the platform");
+        check(edt(() -> !p.getAddButton().isVisible() && !p.getEditButton().isVisible() && !p.getDeleteButton().isVisible()
+                && p.getExtraButtons().isEmpty()), "RBAC: admin Orders page has no add, edit, delete or status actions");
+        Order o = sv.orders.findAll().get(0);
         select(p, o);
         click(p.getViewButton(), w -> {
             check(hasLabel(w, o.getCode()) && hasLabelContaining(w, "Line items"), "READ: order details with line items");
             shot(((JDialog) w).getRootPane(), "dialog-order-details");
             press(w, "Close");
         });
-        select(p, o);
-        click(p.getEditButton(), w -> {
-            check(tableRows(w, "order.cart") == 2, "UPDATE: edit form loads existing cart");
-            selectCombo(w, "Order Status", s -> s == OrderStatus.PREPARING);
-            setText(w, "Notes", "Edited by UI test");
-            press(w, "Save Changes");
-        });
-        check(o.getStatus() == OrderStatus.PREPARING && tableValue(p, o, "Status").equals("Preparing"), "UPDATE: status change shown in table");
-        select(p, o);
-        click(extra(p, "Advance Status"), w -> {
-            check(hasLabelContaining(w, "dispatch details"), "UPDATE: Advance Status refused until dispatch details are recorded");
-            press(w, "OK");
-        });
-        check(o.getStatus() == OrderStatus.PREPARING, "UPDATE: refused advance keeps the order Preparing");
-        o.getDelivery().setDispatchDetails("Rider: UI Test  |  Van UIT-002");
-        select(p, o);
-        click(extra(p, "Advance Status"));
-        check(o.getStatus() == OrderStatus.OUT_FOR_DELIVERY && o.getDelivery().getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
-                "UPDATE: Advance Status dispatches order and delivery");
-        select(p, o);
-        click(p.getDeleteButton(), w -> press(w, "Delete"), w -> {
-            check(hasLabelContaining(w, "out for delivery"), "DELETE: in-transit order blocked");
-            press(w, "OK");
-        });
-        // a second order to cancel and delete
-        click(p.getAddButton(), w -> {
-            selectCombo(w, "Customer", c -> c.toString().startsWith("Mark Villarin"));
-            selectCombo(w, "Fulfillment", f -> f == FulfillmentType.PICKUP);
-            selectCombo(w, "Product", x -> x == onion);
-            setText(w, "Quantity", "4");
-            press(w, "Add to Cart");
-            press(w, "Place Order");
-        });
-        Order o2 = sv.orders.findAll().stream().reduce((a, b) -> b).orElse(null);
-        check(o2 != null && "Non-member".equals(o2.getCustomerTag()) && tableValue(p, o2, "Tag").equals("Non-member"),
-                "CREATE: non-member purchase tagged in table");
-        int afterO2 = onion.getStockQuantity();
-        select(p, o2);
-        click(extra(p, "Cancel Order"), w -> press(w, "Cancel Order"));
-        check(o2.getStatus() == OrderStatus.CANCELLED && onion.getStockQuantity() == afterO2 + 4, "UPDATE: cancel returns stock");
-        int count = rows(p);
-        select(p, o2);
-        click(p.getDeleteButton(), w -> press(w, "Delete"));
-        check(sv.orders.findById(o2.getId()).isEmpty() && rows(p) == count - 1, "DELETE: order removed from table");
-        synced(p, "after delete");
     }
 
+    /** The administrator oversees deliveries: every delivery is listed and viewable, nothing can be changed. */
     private static void deliveries() throws Exception {
         CrudPanel<com.javarice.gwds.model.Delivery> p = panel("deliveries");
-        Order pickup = sv.orders.findAll().stream().filter(o -> o.getFulfillment() == FulfillmentType.PICKUP
-                && o.getStatus().isEditable()).findFirst().orElse(null);
-        check(pickup != null, "a pickup order is available to schedule");
-        int before = rows(p);
-        click(p.getAddButton(), w -> {
-            press(w, "Schedule Delivery");
-            expectError(w, "order", "delivery without an order rejected");
-            selectCombo(w, "Order to Deliver", o -> o == pickup);
-            press(w, "Schedule Delivery");
+        check(rows(p) == sv.deliveries.findAll().size(), "READ: admin sees every delivery on the platform");
+        check(edt(() -> !p.getAddButton().isVisible() && !p.getEditButton().isVisible() && !p.getDeleteButton().isVisible()
+                && p.getExtraButtons().isEmpty()), "RBAC: admin Deliveries page has no schedule, edit, delete or status actions");
+        com.javarice.gwds.model.Delivery d = sv.deliveries.findAll().get(0);
+        select(p, d);
+        click(p.getViewButton(), w -> {
+            check(hasLabel(w, d.getCode()), "READ: delivery details open");
+            press(w, "Close");
         });
-        com.javarice.gwds.model.Delivery d = pickup.getDelivery();
-        check(d != null && rows(p) == before + 1 && tableHas(p, d.getCode()), "CREATE: delivery scheduled and listed");
-        check(pickup.getFulfillment() == FulfillmentType.DELIVERY, "CREATE: order switched to delivery");
-        select(p, d);
-        click(p.getEditButton(), w -> {
-            selectCombo(w, "Delivery Status", s -> s == DeliveryStatus.OUT_FOR_DELIVERY);
-            press(w, "Save Changes");
-            expectError(w, "dispatch details", "Out for Delivery without dispatch details rejected");
-            setText(w, "Dispatch Details", "Rider: UI Test  |  Van UIT-001");
-            press(w, "Save Changes");
-        });
-        check(d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY && pickup.getStatus() == OrderStatus.OUT_FOR_DELIVERY,
-                "UPDATE: delivery out for delivery, order synced");
-        check(tableValue(p, d, "Status").equals("Out for Delivery"), "UPDATE: tracking status shown in table");
-        select(p, d);
-        click(extra(p, "Mark Delivered"));
-        check(d.getStatus() == DeliveryStatus.DELIVERED && pickup.getStatus() == OrderStatus.DELIVERED, "UPDATE: marked delivered");
-        select(p, d);
-        click(p.getDeleteButton(), w -> press(w, "Delete"));
-        check(sv.deliveries.findById(d.getId()).isEmpty() && rows(p) == before && pickup.getDelivery() == null,
-                "DELETE: delivery removed and order reverted to pickup");
-        synced(p, "after delete");
     }
 
     private static void pricing() throws Exception {
@@ -791,6 +709,25 @@ public final class UiCrudVerification {
         });
         check(edt(() -> frame.page("riders") != null && frame.page("chat") instanceof com.javarice.gwds.ui.pages.ChatPanel),
                 "Admin console: Riders and Messages pages registered");
+        edt(() -> {
+            frame.showPage("dashboard");
+            byName(frame.getContentPane(), "app.themeToggle", AbstractButton.class).doClick();
+            return null;
+        });
+        Thread.sleep(250);
+        check(edt(() -> Theme.isDark()), "Theme: console toggle switches live to Dark Mode");
+        shot(frame.getRootPane(), "page-dashboard-dark");
+        edt(() -> {
+            frame.showPage("chat");
+            return null;
+        });
+        Thread.sleep(250);
+        shot(frame.getRootPane(), "page-chat-dark");
+        edt(() -> {
+            byName(frame.getContentPane(), "app.themeToggle", AbstractButton.class).doClick();
+            return null;
+        });
+        check(edt(() -> !Theme.isDark()), "Theme: console toggle restores Light Mode");
     }
 
     /** Bundled product photos are found by product name and cropped to fill a tile. */

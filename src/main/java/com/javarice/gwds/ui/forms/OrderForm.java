@@ -198,7 +198,8 @@ public class OrderForm extends FormPanel {
         cartTable.setRowHeight(30);
         JScrollPane cartScroll = new JScrollPane(cartTable);
         cartScroll.setPreferredSize(new Dimension(600, 150));
-        cartScroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        cartScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        cartScroll.getViewport().setBackground(Theme.surface());
         addFull(cartScroll);
         cartMessage.setFont(Theme.font(Font.PLAIN, 12));
         cartMessage.setName("order.cartMessage");
@@ -210,7 +211,7 @@ public class OrderForm extends FormPanel {
 
         // summary
         Card summary = new Card(new BorderLayout(0, 6), 14);
-        summary.setFill(Theme.SURFACE_ALT);
+        summary.setFill(Theme.surfaceAlt());
         JPanel grid = new JPanel(new GridLayout(3, 2, 0, 4));
         grid.setOpaque(false);
         grid.add(keyLabel("Items subtotal"));
@@ -219,9 +220,9 @@ public class OrderForm extends FormPanel {
         grid.add(deliveryValue);
         JLabel totalKey = keyLabel("Order total");
         totalKey.setFont(Theme.font(Font.BOLD, 15));
-        totalKey.setForeground(Theme.TEXT);
+        totalKey.setForeground(Theme.text());
         totalValue.setFont(Theme.font(Font.BOLD, 17));
-        totalValue.setForeground(Theme.PRIMARY_DARK);
+        totalValue.setForeground(Theme.text());
         totalValue.setName("order.total");
         grid.add(totalKey);
         grid.add(totalValue);
@@ -477,8 +478,8 @@ public class OrderForm extends FormPanel {
                     + "  ·  wholesale " + Format.peso(p.calculateUnitPrice(p.getWholesaleMinQty(), member))
                     + " from " + p.getWholesaleMinQty() + "  ·  "
                     + (available == 0 ? "OUT OF STOCK" : available + " in stock");
-            factsColor = available == 0 ? Theme.DANGER : p.isLowStock() ? Theme.WARNING : Theme.MUTED;
-            setBackground(selected ? Theme.BRAND_TINT : list.getBackground());
+            factsColor = available == 0 ? Theme.dangerText() : p.isLowStock() ? Theme.warningText() : Theme.muted();
+            setBackground(selected ? Theme.brandTint() : Theme.surface());
             setText(name + ", " + supplier + ", " + facts); // what assistive technology reads
             return this;
         }
@@ -497,12 +498,12 @@ public class OrderForm extends FormPanel {
             g2.fillRect(0, 0, getWidth(), getHeight());
             int room = getWidth() - 20;
             g2.setFont(nameFont);
-            g2.setColor(Theme.TEXT);
+            g2.setColor(Theme.text());
             String shownName = fit(name, g2.getFontMetrics(), room);
             g2.drawString(shownName, 10, 19);
             int after = 10 + g2.getFontMetrics().stringWidth(shownName) + 10;
             g2.setFont(factsFont);
-            g2.setColor(Theme.MUTED);
+            g2.setColor(Theme.muted());
             g2.drawString(fit(supplier, g2.getFontMetrics(), room - (after - 10)), after, 19);
             g2.setColor(factsColor);
             g2.drawString(fit(facts, g2.getFontMetrics(), room), 10, 36);

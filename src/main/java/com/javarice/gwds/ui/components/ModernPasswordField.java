@@ -14,7 +14,7 @@ import javax.swing.plaf.basic.BasicPasswordFieldUI;
  * Password input in the {@link ModernTextField} style, with an eye button that shows or hides
  * the characters. The button fills the field's right edge, which the field's padding keeps clear.
  */
-public class ModernPasswordField extends JPasswordField {
+public class ModernPasswordField extends JPasswordField implements Theme.Themed {
 
     private static final char MASK = '•';
     private static final int EYE_WIDTH = 36;
@@ -55,9 +55,14 @@ public class ModernPasswordField extends JPasswordField {
         this.shown = shown;
         setEchoChar(shown ? (char) 0 : MASK);
         String what = shown ? "Hide password" : "Show password";
-        eye.setIcon(Glyphs.of(shown ? "eye-off" : "eye", Theme.MUTED, 18));
+        eye.setIcon(Glyphs.of(shown ? "eye-off" : "eye", Theme.muted(), 18));
         eye.setToolTipText(what);
         eye.getAccessibleContext().setAccessibleName(what);
+    }
+
+    @Override
+    public void refreshTheme() {
+        eye.setIcon(Glyphs.of(shown ? "eye-off" : "eye", Theme.muted(), 18));
     }
 
     /** The eye button fills the right edge of the field. */
