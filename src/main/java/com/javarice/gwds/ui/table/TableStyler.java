@@ -29,9 +29,6 @@ import javax.swing.table.TableColumn;
  */
 public final class TableStyler {
 
-    private static final Color STRIPE = com.javarice.gwds.ui.theme.ThemePalette.STONE;
-    private static final Color SELECTED = Theme.ACCENT_TINT;
-    private static final Color HOVER = com.javarice.gwds.ui.theme.ThemePalette.WARM_SLATE;
     /** Record codes such as ORD-50012, RST-90001 or plain numeric IDs: shown in mono. */
     private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("([A-Z]{2,4}-)?[0-9]+");
 
@@ -56,8 +53,24 @@ public final class TableStyler {
             TableColumn tc = table.getColumnModel().getColumn(i);
             tc.setPreferredWidth(c.width());
             tc.setCellRenderer(c.kind() == Column.Kind.STATUS ? new PillRenderer()
-                    : c.kind() == Column.Kind.IMAGE ? new ImageRenderer() : new CellRenderer(c.kind()));
+                    : c.kind() == Column.Kind.IMAGE ? new ImageRenderer() : new CellRenderer(c));
         }
+    }
+
+    /** Styles a table's JScrollPane so viewport and upper-right corner match Light and Dark modes. */
+    public static void styleScrollPane(javax.swing.JScrollPane sp) {
+        sp.getViewport().setBackground(Theme.surface());
+        sp.setBackground(Theme.surface());
+        javax.swing.JPanel corner = new javax.swing.JPanel() {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                g.setColor(Theme.surfaceAlt());
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.setColor(Theme.border());
+                g.fillRect(0, getHeight() - 1, getWidth(), 1);
+            }
+        };
+        sp.setCorner(javax.swing.JScrollPane.UPPER_RIGHT_CORNER, corner);
     }
 
     static Color rowColor(JTable table, int row, boolean selected) {
@@ -87,6 +100,8 @@ public final class TableStyler {
                 return Format.date((LocalDate) value);
             case DATETIME:
                 return Format.dateTime((LocalDateTime) value);
+            case ID:
+                return String.valueOf(((Number) value).intValue());
             case INTEGER:
                 return String.format("%,d", ((Number) value).intValue());
             default:
@@ -94,23 +109,32 @@ public final class TableStyler {
         }
     }
 
-    /** Formats plain values. */
+    /** Formats plain values, optionally with a leading product/record thumbnail icon. */
     static final class CellRenderer extends DefaultTableCellRenderer {
-        private final Column.Kind kind;
+        private final Column<?> col;
 
-        CellRenderer(Column.Kind kind) {
-            this.kind = kind;
+        CellRenderer(Column<?> col) {
+            this.col = col;
         }
 
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                                                        boolean hasFocus, int row, int column) {
+            Column.Kind kind = col.kind();
             super.getTableCellRendererComponent(table, format(kind, value), isSelected, false, row, column);
             setBackground(rowColor(table, row, isSelected));
             setForeground(Theme.text());
             boolean numeric = kind == Column.Kind.CURRENCY || kind == Column.Kind.DECIMAL || kind == Column.Kind.KM
-                    || kind == Column.Kind.PERCENT || kind == Column.Kind.INTEGER;
+                    || kind == Column.Kind.PERCENT || kind == Column.Kind.INTEGER || kind == Column.Kind.ID;
             setHorizontalAlignment(numeric ? SwingConstants.RIGHT : SwingConstants.LEFT);
+            if (col.hasIcon() && row >= 0 && table.getModel() instanceof RecordTableModel<?> rtm) {
+                int mr = table.convertRowIndexToModel(row);
+                javax.swing.Icon icon = col.iconOf(rtm.getRow(mr));
+                setIcon(icon);
+                setIconTextGap(10);
+            } else {
+                setIcon(null);
+            }
             // numbers, peso amounts and record codes in mono so digits line up
             boolean code = CODE.matcher(getText()).matches();
             int style = column == 0 ? Font.BOLD : Font.PLAIN;

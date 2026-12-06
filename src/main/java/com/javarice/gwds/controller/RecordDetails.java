@@ -30,8 +30,11 @@ public class RecordDetails {
     private final String status;
     private final List<Row> rows = new ArrayList<>();
     private javax.swing.Icon image;
+    private Supplier<JComponent> headerWidget;
     private String extraTitle;
     private Supplier<JComponent> extra;
+    private boolean extraFirst;
+    private List<String> extraText = List.of();
 
     public RecordDetails(String title, String subtitle, String status) {
         this.title = title;
@@ -54,6 +57,26 @@ public class RecordDetails {
         this.extraTitle = title;
         this.extra = component;
         return this;
+    }
+
+    /** Places the extra component (e.g. pictured order items) above the fold before metadata rows. */
+    public RecordDetails extraFirst() {
+        this.extraFirst = true;
+        return this;
+    }
+
+    /** Optional visual header widget (e.g. FulfillmentTimeline) shown directly beneath the status badge. */
+    public RecordDetails headerWidget(Supplier<JComponent> widget) {
+        this.headerWidget = widget;
+        return this;
+    }
+
+    public Supplier<JComponent> getHeaderWidget() {
+        return headerWidget;
+    }
+
+    public boolean isExtraFirst() {
+        return extraFirst;
     }
 
     public String getTitle() {
@@ -88,5 +111,25 @@ public class RecordDetails {
 
     public Supplier<JComponent> getExtra() {
         return extra;
+    }
+
+    /** The extra component's content as plain lines, for Copy Details. */
+    public RecordDetails extraText(List<String> lines) {
+        this.extraText = lines;
+        return this;
+    }
+
+    public List<String> getExtraText() {
+        return extraText;
+    }
+
+    /** Order lines as text: "2 sack Jasmine Rice @ ₱1,200.00 = ₱2,400.00". */
+    public static List<String> itemLines(List<com.javarice.gwds.model.OrderItem> items) {
+        List<String> lines = new ArrayList<>();
+        for (com.javarice.gwds.model.OrderItem i : items) {
+            lines.add(i.getQuantity() + " " + i.getProduct().getUnit() + " " + i.getProduct().getName()
+                    + " @ " + Format.peso(i.getAppliedUnitPrice()) + " = " + Format.peso(i.getLineTotal()));
+        }
+        return lines;
     }
 }

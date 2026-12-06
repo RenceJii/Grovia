@@ -35,9 +35,13 @@ public class FormDialog extends JDialog {
 
     private final JPanel errorBanner;
     private final JLabel errorLabel;
+    private final AppButton cancelButton;
     private final AppButton saveButton;
+    private final String saveButtonLabel;
     private final FormPanel form;
     private SaveAction action;
+    private boolean saving;
+    private boolean async;
     private boolean saved;
 
     public FormDialog(Window owner, String title, String subtitle, JComponent form, String saveLabel) {
@@ -93,9 +97,14 @@ public class FormDialog extends JDialog {
         center.add(bannerWrap, BorderLayout.NORTH);
         center.add(scroll, BorderLayout.CENTER);
 
-        AppButton cancel = new AppButton("Cancel", AppButton.Variant.SECONDARY);
+        cancelButton = new AppButton("Cancel", AppButton.Variant.SECONDARY);
+        saveButtonLabel = saveLabel;
         saveButton = new AppButton(saveLabel, AppButton.Variant.PRIMARY);
-        cancel.addActionListener(e -> dispose());
+        cancelButton.addActionListener(e -> {
+            if (!saving) {
+                dispose();
+            }
+        });
         saveButton.addActionListener(e -> attemptSave());
         JPanel footer = new JPanel(new BorderLayout());
         footer.setBackground(Theme.canvas());
@@ -106,7 +115,7 @@ public class FormDialog extends JDialog {
         legend.setForeground(Theme.muted());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         buttons.setOpaque(false);
-        buttons.add(cancel);
+        buttons.add(cancelButton);
         buttons.add(saveButton);
         footer.add(legend, BorderLayout.WEST);
         footer.add(buttons, BorderLayout.EAST);
@@ -116,8 +125,11 @@ public class FormDialog extends JDialog {
         root.add(footer, BorderLayout.SOUTH);
         setContentPane(root);
 
-        getRootPane().registerKeyboardAction(e -> dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        getRootPane().registerKeyboardAction(e -> {
+            if (!saving) {
+                dispose();
+            }
+        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
         // Enter saves from any single-line field; text areas keep Enter for new lines
         getRootPane().setDefaultButton(saveButton);
         this.form = form instanceof FormPanel ? (FormPanel) form : null;
@@ -125,7 +137,7 @@ public class FormDialog extends JDialog {
         pack();
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         Dimension size = getSize();
-        size.width = Math.max(size.width + 20, 640);
+        size.width = Math.min(Math.max(size.width + 20, 640), (int) (screen.width * 0.90));
         size.height = Math.min(size.height + 30, (int) (screen.height * 0.92));
         setSize(size);
         setLocationRelativeTo(owner);
@@ -133,6 +145,10 @@ public class FormDialog extends JDialog {
 
     public void setSaveAction(SaveAction action) {
         this.action = action;
+    }
+
+    public void setAsync(boolean async) {
+        this.async = async;
     }
 
     public void showError(String message) {
@@ -159,27 +175,45 @@ public class FormDialog extends JDialog {
     }
 
     private void attemptSave() {
+        if (saving) {
+            return;
+        }
         if (action == null) {
             dispose();
             return;
         }
-        try {
-            if (form != null) {
-                form.clearFieldErrors();
-            }
-            action.save();
-            saved = true;
-            dispose();
-        } catch (ValidationException ex) {
-            showError(ex.getMessage());
-        } catch (RuntimeException ex) {
-            // a programming error, not bad input: keep the stack trace so it can be found
-            java.util.logging.Logger.getLogger(FormDialog.class.getName())
-                    .log(java.util.logging.Level.SEVERE, "Save failed in \"" + getTitle() + "\"", ex);
-            showError("Unexpected error (" + ex.getClass().getSimpleName() + ")"
-                    + (ex.getMessage() == null ? "" : ": " + ex.getMessage())
-                    + ". Details were written to the console.");
+        if (form != null) {
+            form.clearFieldErrors();
         }
+        saving = true;
+        if (async) {
+            saveButton.setText("Saving…");
+        }
+        com.javarice.gwds.ui.common.UiAsync.run(this, async,
+                () -> {
+                    action.save();
+                    return Boolean.TRUE;
+                },
+                ok -> {
+                    saving = false;
+                    saved = true;
+                    dispose();
+                },
+                ex -> {
+                    saving = false;
+                    saveButton.setText(saveButtonLabel);
+                    showError(ex.getMessage());
+                },
+                ex -> {
+                    saving = false;
+                    saveButton.setText(saveButtonLabel);
+                    java.util.logging.Logger.getLogger(FormDialog.class.getName())
+                            .log(java.util.logging.Level.SEVERE, "Save failed in \"" + getTitle() + "\"", ex);
+                    showError("Unexpected error (" + ex.getClass().getSimpleName() + ")"
+                            + (ex.getMessage() == null ? "" : ": " + ex.getMessage())
+                            + ". Details were written to the console.");
+                },
+                saveButton, cancelButton);
     }
 
     /** Shows the dialog modally; returns true only if the save action succeeded. */

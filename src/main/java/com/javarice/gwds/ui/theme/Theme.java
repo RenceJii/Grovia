@@ -108,15 +108,15 @@ public final class Theme {
 
     static {
         for (String s : List.of("Member", "Delivered", "Completed", "In Stock", "Verified", "Active", "Delivery",
-                "Registered", "Gold")) {
+                "Registered", "Gold", "Resolved", "Revenue", "Client")) {
             STATUS.put(s, SUCCESS);
         }
         for (String s : List.of("Pending", "Pending Verification", "Pending Dispatch", "Low Stock", "Unverified",
-                "Off-Duty", "Leave", "Silver")) {
+                "Off-Duty", "Leave", "Silver", "Open", "Restock Expense", "Operational Expense", "Supplier")) {
             STATUS.put(s, WARNING);
         }
         for (String s : List.of("Preparing", "Out for Delivery", "Direct Purchase", "Super Admin",
-                "Operations Manager", "Customer Service")) {
+                "Operations Manager", "Customer Service", "In Progress", "Administrator", "Rider")) {
             STATUS.put(s, INFO);
         }
         for (String s : List.of("Cancelled", "Denied", "Out of Stock", "Failed / Returned", "Inactive", "Outside Limit",
@@ -150,11 +150,12 @@ public final class Theme {
         mapPair(ThemePalette.WARNING, ThemePalette.DARK_WARNING_TEXT);
         mapPair(ThemePalette.INFO, ThemePalette.DARK_INFO_TEXT);
         mapPair(ThemePalette.AMBER_TEXT, ThemePalette.CHAMPAGNE_GOLD);
+        DARK_TO_LIGHT.putIfAbsent(ThemePalette.ON_DARK_MUTED, ThemePalette.SLATE_600);
     }
 
     private static void mapPair(Color light, Color dark) {
         LIGHT_TO_DARK.put(light, dark);
-        DARK_TO_LIGHT.put(dark, light);
+        DARK_TO_LIGHT.putIfAbsent(dark, light);
     }
 
     private Theme() {
@@ -331,7 +332,7 @@ public final class Theme {
 
     // ---------------------------------------------------------------- Tree Updater
 
-    private static Color mapColor(Color c, Mode from, Mode to) {
+    public static Color mapColor(Color c, Mode from, Mode to) {
         if (c == null || from == to) {
             return c;
         }
@@ -381,7 +382,8 @@ public final class Theme {
     }
 
     private static void applyToTree(Component c, Mode from, Mode to) {
-        if (c == null || c instanceof com.javarice.gwds.ui.login.ShowcasePanel) {
+        if (c == null || c instanceof com.javarice.gwds.ui.login.ShowcasePanel
+                || c instanceof com.javarice.gwds.ui.components.Toast) {
             return;
         }
         if (c instanceof JComponent jc) {
@@ -438,7 +440,18 @@ public final class Theme {
     // ---------------------------------------------------------------- Status & Typography
 
     public static Color statusColor(String status) {
-        return status == null ? NEUTRAL : STATUS.getOrDefault(status, NEUTRAL);
+        if (status == null || status.isEmpty()) {
+            return NEUTRAL;
+        }
+        Color exact = STATUS.get(status);
+        if (exact != null) {
+            return exact;
+        }
+        int paren = status.indexOf(" (");
+        if (paren > 0) {
+            return STATUS.getOrDefault(status.substring(0, paren), NEUTRAL);
+        }
+        return NEUTRAL;
     }
 
     /** Status text colour: the status colour darkened so small bold text passes 4.5:1 on tints. */
@@ -466,18 +479,54 @@ public final class Theme {
         return ThemeTypography.mono(style, size);
     }
 
-    /** Paints the app canvas: warm alabaster in Light mode, obsidian midnight with subtle sapphire ambient depth in Dark mode. */
+    /** Paints the luxury atmospheric canvas behind frosted glass surfaces. */
     public static void paintCanvas(Graphics2D g2, int w, int h) {
-        g2.setColor(canvas());
-        g2.fillRect(0, 0, w, h);
-        if (isDark() && w > 0 && h > 0) {
-            Graphics2D ga = (Graphics2D) g2.create();
-            ga.setPaint(new RadialGradientPaint(w * 0.85f, h * 0.12f, Math.max(w, h) * 0.65f,
-                    new float[]{0f, 1f},
-                    new Color[]{new Color(16, 32, 66, 95), new Color(7, 13, 25, 0)}));
-            ga.fillRect(0, 0, w, h);
-            ga.dispose();
+        if (w <= 0 || h <= 0) {
+            return;
         }
+        Graphics2D ga = (Graphics2D) g2.create();
+        ga.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        if (isDark()) {
+            ga.setPaint(new java.awt.GradientPaint(0f, 0f, new Color(0x050914), w, h, new Color(0x091326)));
+            ga.fillRect(0, 0, w, h);
+
+            // Subtle architectural coordinate hairline
+            ga.setColor(new Color(255, 255, 255, 4));
+            for (int x = 0; x < w; x += 56) {
+                ga.drawLine(x, 0, x, h);
+            }
+            for (int y = 0; y < h; y += 56) {
+                ga.drawLine(0, y, w, y);
+            }
+
+            // Atmospheric ambient light orbs diffusing behind glass cards
+            ga.setPaint(new RadialGradientPaint(w * 0.22f, h * 0.16f, Math.max(w, h) * 0.52f,
+                    new float[]{0f, 0.5f, 1f},
+                    new Color[]{new Color(229, 169, 59, 32), new Color(229, 169, 59, 10), new Color(229, 169, 59, 0)}));
+            ga.fillRect(0, 0, w, h);
+
+            ga.setPaint(new RadialGradientPaint(w * 0.86f, h * 0.78f, Math.max(w, h) * 0.58f,
+                    new float[]{0f, 0.5f, 1f},
+                    new Color[]{new Color(37, 99, 235, 42), new Color(30, 58, 138, 14), new Color(7, 13, 25, 0)}));
+            ga.fillRect(0, 0, w, h);
+
+            ga.setPaint(new RadialGradientPaint(w * 0.82f, h * 0.10f, Math.max(w, h) * 0.38f,
+                    new float[]{0f, 1f},
+                    new Color[]{new Color(56, 189, 248, 22), new Color(56, 189, 248, 0)}));
+            ga.fillRect(0, 0, w, h);
+        } else {
+            ga.setPaint(new java.awt.GradientPaint(0f, 0f, ThemePalette.ALABASTER, w, h, new Color(0xF3EFE6)));
+            ga.fillRect(0, 0, w, h);
+            ga.setPaint(new RadialGradientPaint(w * 0.20f, h * 0.14f, Math.max(w, h) * 0.5f,
+                    new float[]{0f, 1f},
+                    new Color[]{new Color(245, 158, 11, 20), new Color(245, 158, 11, 0)}));
+            ga.fillRect(0, 0, w, h);
+            ga.setPaint(new RadialGradientPaint(w * 0.85f, h * 0.82f, Math.max(w, h) * 0.55f,
+                    new float[]{0f, 1f},
+                    new Color[]{new Color(37, 99, 235, 12), new Color(37, 99, 235, 0)}));
+            ga.fillRect(0, 0, w, h);
+        }
+        ga.dispose();
     }
 
     /** Installs Nimbus tuned to the application palette. */
@@ -515,6 +564,9 @@ public final class Theme {
         UIManager.put("nimbusLightBackground", surface());
         UIManager.put("text", text());
         UIManager.put("info", surface());
+        UIManager.put("infoText", text());
+        UIManager.put("ToolTip.background", surface());
+        UIManager.put("ToolTip.foreground", text());
         UIManager.put("nimbusOrange", ACCENT);
         UIManager.put("ComboBox.selectionBackground", accentTint());
         UIManager.put("ComboBox.selectionForeground", text());

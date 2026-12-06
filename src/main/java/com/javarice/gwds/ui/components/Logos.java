@@ -29,7 +29,7 @@ public final class Logos {
     }
 
     public static Icon of(Supplier s, int size) {
-        String key = s.getLogo() + "|" + s.getCompanyName() + "|" + size;
+        String key = s.getLogo() + "|" + s.getCompanyName() + "|" + size + "|" + Theme.mode();
         return CACHE.computeIfAbsent(key, k -> new ImageIcon(render(s, size)));
     }
 
@@ -51,7 +51,7 @@ public final class Logos {
             int h = (int) Math.round(logo.getHeight() * scale);
             g.drawImage(smooth(logo, w, h), (size - w) / 2, (size - h) / 2, null);
         } else {
-            g.setColor(Theme.PRIMARY);
+            g.setColor(com.javarice.gwds.ui.theme.ThemePalette.INK);
             g.fill(tile);
             g.setColor(Theme.ACCENT);
             g.setFont(Theme.font(Font.BOLD, Math.max(10, size * 2 / 5)));
@@ -60,7 +60,7 @@ public final class Logos {
             g.drawString(initials, (size - fm.stringWidth(initials)) / 2, (size - fm.getHeight()) / 2 + fm.getAscent());
         }
         g.setClip(null);
-        g.setColor(Theme.BORDER);
+        g.setColor(Theme.border());
         g.draw(new RoundRectangle2D.Float(0, 0, size - 1, size - 1, size * 0.28f, size * 0.28f));
         g.dispose();
         return out;

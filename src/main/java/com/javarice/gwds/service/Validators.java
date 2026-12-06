@@ -83,6 +83,23 @@ public final class Validators {
                 .setScale(2, java.math.RoundingMode.HALF_UP).doubleValue() : value;
     }
 
+    private static final java.util.Set<String> COMMON_WEAK_PASSWORDS = java.util.Set.of(
+            "123456", "1234567", "12345678", "123456789", "password", "password1", "qwerty",
+            "abc123", "letmein", "welcome", "iloveyou", "admin1234", "000000", "111111");
+
+    public static void requireStrongPassword(String password, String username, String field) throws ValidationException {
+        if (password == null || password.length() < 6) {
+            throw new ValidationException("Password must be at least 6 characters.", field);
+        }
+        String lower = password.toLowerCase();
+        if (username != null && !username.isBlank() && lower.equals(username.trim().toLowerCase())) {
+            throw new ValidationException("Password cannot be the same as the username.", field);
+        }
+        if (COMMON_WEAK_PASSWORDS.contains(lower) || password.chars().distinct().count() <= 1) {
+            throw new ValidationException("Password is too weak or predictable. Choose a stronger password.", field);
+        }
+    }
+
     private static String trim(double d) {
         return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d);
     }

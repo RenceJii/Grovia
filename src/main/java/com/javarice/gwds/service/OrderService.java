@@ -10,6 +10,7 @@ import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Product;
+import com.javarice.gwds.model.Rider;
 import com.javarice.gwds.model.Supplier;
 import com.javarice.gwds.model.User;
 import java.time.LocalDateTime;
@@ -31,21 +32,38 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     private final DataStore store;
     private final DeliveryService deliveries;
-    private java.util.function.Supplier<User> currentUser = () -> null;
+    private final RoleGuard guard = new RoleGuard();
 
     public OrderService(DataStore store, DeliveryService deliveries) {
         this.store = store;
         this.deliveries = deliveries;
     }
 
-    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
-        this.currentUser = provider == null ? () -> null : provider;
+    void configureGuard(java.util.function.Supplier<User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
     /** Administrators oversee orders; clients place them and suppliers fulfil them. */
     private void requireNotAdmin() throws ValidationException {
-        Validators.require(!(currentUser.get() instanceof Administrator),
+        Validators.require(!(guard.current() instanceof Administrator),
                 "Administrators cannot create, change, or delete orders. Clients place orders and suppliers fulfil them.");
+    }
+
+    private void requireSupplierOnOrder(Order o, String nonSupplierMsg) throws ValidationException {
+        requireNotAdmin();
+        User u = guard.current();
+        if (u == null) {
+            Validators.require(!guard.isStrictSession(), "Sign in to update orders.");
+            return;
+        }
+        if (u instanceof Rider) {
+            throw new ValidationException("Riders cannot modify orders directly. Update delivery status through your queue.");
+        }
+        if (u instanceof Customer) {
+            throw new ValidationException(nonSupplierMsg);
+        }
+        Validators.require(u instanceof Supplier && unitsFrom(o, (Supplier) u) > 0,
+                o.getCode() + " has none of your products.");
     }
 
     // ------------------------------------------------------------------ pricing
@@ -85,8 +103,23 @@ public class OrderService implements CrudService<Order, OrderDraft> {
     @Override
     public Order create(OrderDraft d) throws ValidationException {
         requireNotAdmin();
+        User u = guard.current();
+        if (u instanceof Rider || u instanceof Supplier) {
+            throw new ValidationException("Only Client accounts can place purchase orders.");
+        }
+        if (u != null) {
+            guard.requireCustomer(d == null ? null : d.getCustomer(),
+                    "Only Client accounts can place purchase orders.",
+                    "Clients can only place orders for their own account.");
+        } else {
+            Validators.require(!guard.isStrictSession(), "Sign in as a client to place an order.");
+        }
+        return createOrderInternal(d);
+    }
+
+    private Order createOrderInternal(OrderDraft d) throws ValidationException {
         return Tx.run(store, () -> {
-            validateCommon(d);
+            validateCommon(d, true);
             Validators.require(d.getStatus() == OrderStatus.PENDING || d.getStatus() == OrderStatus.PREPARING,
                     "A new order can only start as Pending or Preparing.");
             checkStock(Collections.emptyMap(), d.getLines());
@@ -124,11 +157,19 @@ public class OrderService implements CrudService<Order, OrderDraft> {
 
     @Override
     public Order update(int id, OrderDraft d) throws ValidationException {
-        requireNotAdmin(); // also covers every role method that saves through update
+        requireNotAdmin();
         return Tx.run(store, () -> {
             Order o = require(id);
-            validateCommon(d);
+            requireSupplierOnOrder(o, "Clients cannot edit orders directly. Cancel a Pending order and place a new one.");
+            return updateInternal(o, d, false);
+        });
+    }
+
+    private Order updateInternal(Order o, OrderDraft d, boolean clientInitiatedCancel) throws ValidationException {
+        return Tx.run(store, () -> {
+            int id = o.getId();
             boolean itemsChanged = !sameLines(o, d.getLines()) || o.getCustomer() != d.getCustomer();
+            validateCommon(d, itemsChanged);
             Validators.require(!itemsChanged || o.getStatus().isEditable(),
                     "Items and customer can only be changed while the order is Pending or Preparing.");
 
@@ -166,7 +207,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
                 o.setItems(buildItems(d));
             }
             o.setStatus(d.getStatus());
-            if (previousStatus != OrderStatus.CANCELLED && d.getStatus() == OrderStatus.CANCELLED) {
+            if (clientInitiatedCancel && previousStatus != OrderStatus.CANCELLED && d.getStatus() == OrderStatus.CANCELLED) {
                 o.getCustomer().incrementConsecutiveCancellations();
             } else if (previousStatus != OrderStatus.COMPLETED && d.getStatus() == OrderStatus.COMPLETED) {
                 o.getCustomer().resetConsecutiveCancellations();
@@ -195,43 +236,66 @@ public class OrderService implements CrudService<Order, OrderDraft> {
         requireNotAdmin(); // checked first so the admin gets the permission message, not a status one
         return Tx.run(store, () -> {
             Order o = require(id);
-            OrderStatus next;
-            switch (o.getStatus()) {
-                case PENDING:
-                    next = OrderStatus.PREPARING;
-                    break;
-                case PREPARING:
-                    next = o.getFulfillment() == FulfillmentType.DELIVERY ? OrderStatus.OUT_FOR_DELIVERY : OrderStatus.COMPLETED;
-                    break;
-                case DIRECT_PURCHASE:
-                    next = OrderStatus.COMPLETED;
-                    break;
-                case OUT_FOR_DELIVERY:
-                    next = OrderStatus.DELIVERED;
-                    break;
-                case DELIVERED:
-                    next = OrderStatus.COMPLETED;
-                    break;
-                default:
-                    throw new ValidationException(o.getCode() + " is " + o.getStatus() + " and has no further status.");
-            }
-            OrderDraft d = OrderDraft.from(o);
-            d.setStatus(next);
-            return update(id, d);
+            requireSupplierOnOrder(o, "Only Suppliers can advance order preparation status.");
+            return advanceStatusInternal(o);
         });
+    }
+
+    private Order advanceStatusInternal(Order o) throws ValidationException {
+        OrderStatus next;
+        switch (o.getStatus()) {
+            case PENDING:
+                next = OrderStatus.PREPARING;
+                break;
+            case PREPARING:
+                next = o.getFulfillment() == FulfillmentType.DELIVERY ? OrderStatus.OUT_FOR_DELIVERY : OrderStatus.COMPLETED;
+                break;
+            case DIRECT_PURCHASE:
+                next = OrderStatus.COMPLETED;
+                break;
+            case OUT_FOR_DELIVERY:
+                next = OrderStatus.COMPLETED;
+                break;
+            case DELIVERED:
+                next = OrderStatus.COMPLETED;
+                break;
+            default:
+                throw new ValidationException(o.getCode() + " is " + o.getStatus() + " and has no further status.");
+        }
+        OrderDraft d = OrderDraft.from(o);
+        d.setStatus(next);
+        return updateInternal(o, d, false);
     }
 
     public Order cancel(int id) throws ValidationException {
         requireNotAdmin();
         return Tx.run(store, () -> {
             Order o = require(id);
-            Validators.require(o.getStatus() != OrderStatus.CANCELLED, o.getCode() + " is already cancelled.");
-            Validators.require(o.getStatus() != OrderStatus.DELIVERED && o.getStatus() != OrderStatus.COMPLETED,
-                    "Delivered or completed orders cannot be cancelled.");
-            OrderDraft d = OrderDraft.from(o);
-            d.setStatus(OrderStatus.CANCELLED);
-            return update(id, d);
+            User u = guard.current();
+            boolean clientInitiated = true;
+            if (u instanceof Rider) {
+                throw new ValidationException("Riders cannot cancel orders.");
+            } else if (u instanceof Customer) {
+                Validators.require(o.getCustomer() == u, o.getCode() + " is not one of your orders.");
+                Validators.require(o.getStatus() == OrderStatus.PENDING, o.getCode() + " is " + o.getStatus()
+                        + ". You can cancel only while it is Pending; contact Grovia to cancel it now.");
+            } else if (u instanceof Supplier) {
+                Validators.require(unitsFrom(o, (Supplier) u) > 0, o.getCode() + " has none of your products.");
+                clientInitiated = false;
+            } else {
+                Validators.require(!guard.isStrictSession(), "Sign in to cancel orders.");
+            }
+            return cancelOrderInternal(o, clientInitiated);
         });
+    }
+
+    private Order cancelOrderInternal(Order o, boolean clientInitiated) throws ValidationException {
+        Validators.require(o.getStatus() != OrderStatus.CANCELLED, o.getCode() + " is already cancelled.");
+        Validators.require(o.getStatus() != OrderStatus.DELIVERED && o.getStatus() != OrderStatus.COMPLETED,
+                "Delivered or completed orders cannot be cancelled.");
+        OrderDraft d = OrderDraft.from(o);
+        d.setStatus(OrderStatus.CANCELLED);
+        return updateInternal(o, d, clientInitiated);
     }
 
     // ---------------------------------------------------------------- client role
@@ -255,22 +319,28 @@ public class OrderService implements CrudService<Order, OrderDraft> {
      */
     public Order placeForClient(Customer client, OrderDraft d) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireCustomer(client,
+                    "Only Client accounts can place purchase orders.",
+                    "Clients can only place orders for their own account.");
             Validators.require(client != null && store.customers().exists(client.getId()), "Sign in as a client to place an order.");
             Validators.require(d != null, "No order data was provided.");
             d.setCustomer(client);
             d.setStatus(OrderStatus.PENDING);
-            return create(d);
+            return createOrderInternal(d);
         });
     }
 
     /** Client: cancels one of their own orders, only while it is still Pending. */
     public Order cancelOwn(Customer client, int orderId) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireCustomer(client,
+                    "Only Client accounts can cancel their own orders.",
+                    "You can only cancel your own orders.");
             Order o = require(orderId);
             Validators.require(client != null && o.getCustomer() == client, o.getCode() + " is not one of your orders.");
             Validators.require(o.getStatus() == OrderStatus.PENDING, o.getCode() + " is " + o.getStatus()
                     + ". You can cancel only while it is Pending; contact Grovia to cancel it now.");
-            return cancel(orderId);
+            return cancelOrderInternal(o, true);
         });
     }
 
@@ -302,11 +372,51 @@ public class OrderService implements CrudService<Order, OrderDraft> {
     /** Supplier: starts preparing a Pending order that contains their products (Pending to Preparing). */
     public Order startPreparing(Supplier supplier, int orderId) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireSupplier(supplier,
+                    "Only Suppliers can start preparing orders.",
+                    "You can only prepare orders containing your products.");
             Order o = require(orderId);
             Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
             Validators.require(o.getStatus() == OrderStatus.PENDING, o.getCode() + " is " + o.getStatus()
                     + "; only Pending orders can start preparing.");
-            return advanceStatus(orderId);
+            return advanceStatusInternal(o);
+        });
+    }
+
+    /** Supplier: prepares a Pending order (if needed) and assigns an active rider in one transaction. */
+    public Order prepareAndAssignRider(Supplier supplier, int orderId, Rider rider) throws ValidationException {
+        return Tx.run(store, () -> {
+            guard.requireSupplier(supplier,
+                    "Only Suppliers can prepare orders and assign riders.",
+                    "You can only dispatch orders containing your products.");
+            Order o = require(orderId);
+            Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
+            Validators.require(o.getFulfillment() == FulfillmentType.DELIVERY && o.getDelivery() != null,
+                    o.getCode() + " is a Store Pickup order and does not need a rider.");
+            if (o.getStatus() == OrderStatus.PENDING) {
+                advanceStatusInternal(o);
+            } else {
+                Validators.require(o.getStatus() == OrderStatus.PREPARING,
+                        o.getCode() + " is " + o.getStatus() + " and cannot be dispatched.");
+            }
+            deliveries.assignRider(supplier, o.getDelivery().getId(), rider);
+            return o;
+        });
+    }
+
+    /** Supplier: cancels a Pending or Preparing order (including after a Failed / Returned delivery) and restores stock. */
+    public Order supplierCancel(Supplier supplier, int orderId) throws ValidationException {
+        return Tx.run(store, () -> {
+            guard.requireSupplier(supplier,
+                    "Only Suppliers can cancel orders from their preparation queue.",
+                    "You can only cancel orders containing your products.");
+            Order o = require(orderId);
+            Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
+            Validators.require(o.getStatus() == OrderStatus.PENDING || o.getStatus() == OrderStatus.PREPARING,
+                    o.getCode() + " is " + o.getStatus() + " and can no longer be cancelled.");
+            Validators.require(o.getDelivery() == null || o.getDelivery().getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,
+                    o.getCode() + " is currently out for delivery and cannot be cancelled.");
+            return cancelOrderInternal(o, false);
         });
     }
 
@@ -316,8 +426,13 @@ public class OrderService implements CrudService<Order, OrderDraft> {
      */
     public Order markDirectPurchase(Supplier supplier, int orderId) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireSupplier(supplier,
+                    "Only Suppliers can mark orders as Direct Purchase.",
+                    "You can only update orders containing your products.");
             Order o = require(orderId);
             Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
+            Validators.require(o.getFulfillment() == FulfillmentType.PICKUP || allItemsFrom(o, supplier),
+                    "Multi-supplier delivery orders cannot be switched to Direct Purchase pickup by one supplier.");
             Validators.require(o.getStatus() == OrderStatus.PENDING || o.getStatus() == OrderStatus.PREPARING,
                     o.getCode() + " is " + o.getStatus() + "; only Pending or Preparing orders can become Direct Purchase.");
             Validators.require(o.getDelivery() == null || o.getDelivery().getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,
@@ -325,13 +440,16 @@ public class OrderService implements CrudService<Order, OrderDraft> {
             OrderDraft d = OrderDraft.from(o);
             d.setFulfillment(FulfillmentType.PICKUP);
             d.setStatus(OrderStatus.DIRECT_PURCHASE);
-            return update(orderId, d);
+            return updateInternal(o, d, false);
         });
     }
 
     /** Supplier: completes a Direct Purchase or Pickup order (resets client consecutive cancellations). */
     public Order completeDirectPurchase(Supplier supplier, int orderId) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireSupplier(supplier,
+                    "Only Suppliers can complete Direct Purchase orders.",
+                    "You can only complete orders containing your products.");
             Order o = require(orderId);
             Validators.require(unitsFrom(o, supplier) > 0, o.getCode() + " has none of your products.");
             boolean eligible = o.getStatus() == OrderStatus.DIRECT_PURCHASE
@@ -339,8 +457,20 @@ public class OrderService implements CrudService<Order, OrderDraft> {
             Validators.require(eligible, o.getCode() + " must be Direct Purchase or Preparing (Store Pickup) to complete.");
             OrderDraft d = OrderDraft.from(o);
             d.setStatus(OrderStatus.COMPLETED);
-            return update(orderId, d);
+            return updateInternal(o, d, false);
         });
+    }
+
+    private boolean allItemsFrom(Order o, Supplier supplier) {
+        if (supplier == null || o.getItems().isEmpty()) {
+            return false;
+        }
+        for (OrderItem it : o.getItems()) {
+            if (it.getProduct() == null || it.getProduct().getSupplier() != supplier) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** True if deleting this order returns its items to stock. */
@@ -351,6 +481,9 @@ public class OrderService implements CrudService<Order, OrderDraft> {
     @Override
     public void delete(int id) throws ValidationException {
         requireNotAdmin();
+        if (guard.current() != null || guard.isStrictSession()) {
+            throw new ValidationException("Orders cannot be deleted.");
+        }
         Tx.run(store, () -> {
             Order o = require(id);
             Validators.require(o.getDelivery() == null || o.getDelivery().getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,
@@ -370,7 +503,7 @@ public class OrderService implements CrudService<Order, OrderDraft> {
         return findById(id).orElseThrow(() -> new ValidationException("Order #" + id + " no longer exists."));
     }
 
-    private void validateCommon(OrderDraft d) throws ValidationException {
+    private void validateCommon(OrderDraft d, boolean checkOrderable) throws ValidationException {
         Validators.require(d != null, "No order data was provided.");
         Customer c = Validators.requireSelected(d.getCustomer(), "the customer placing the order");
         Validators.require(store.customers().exists(c.getId()), "The selected customer no longer exists.");
@@ -379,8 +512,12 @@ public class OrderService implements CrudService<Order, OrderDraft> {
             Product p = e.getKey();
             Validators.require(store.products().exists(p.getId()), "A product in the cart no longer exists.");
             Validators.requireRange(e.getValue(), 1, 100_000, "Quantity of " + p.getName());
-            Validators.require(p.getSupplier() != null && p.getSupplier().isVerified(),
-                    p.getName() + " is supplied by an unverified supplier and cannot be ordered.");
+            if (checkOrderable) {
+                Validators.require(p.getSupplier() != null && p.getSupplier().isVerified(),
+                        p.getName() + " is supplied by an unverified supplier and cannot be ordered.");
+                Validators.require(p.isRegistered(),
+                        p.getName() + " has been deregistered by its supplier and cannot be ordered.");
+            }
         }
         Validators.requireSelected(d.getFulfillment(), "a fulfillment type");
         Validators.requireSelected(d.getStatus(), "an order status");

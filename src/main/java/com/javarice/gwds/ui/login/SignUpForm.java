@@ -14,6 +14,7 @@ import com.javarice.gwds.ui.components.PrimaryButton;
 import com.javarice.gwds.ui.components.WrapText;
 import com.javarice.gwds.ui.theme.Theme;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -42,7 +43,8 @@ public class SignUpForm extends JPanel implements Theme.Themed {
     public static final String ROLE_SUPPLIER = "Supplier";
     public static final String ROLE_RIDER = "Rider";
 
-    private static final int MAX_WIDTH = 410;
+    private static final int MAX_WIDTH = 380;
+    private final java.util.List<JLabel> fieldLabels = new java.util.ArrayList<>();
 
     private final JComboBox<String> role = Fields.combo(Arrays.asList(ROLE_CLIENT, ROLE_SUPPLIER, ROLE_RIDER));
     private final ModernTextField fullName = new ModernTextField("");
@@ -73,7 +75,7 @@ public class SignUpForm extends JPanel implements Theme.Themed {
 
     private final CardLayout roleCards = new CardLayout();
     private final JPanel rolePanel = new JPanel(roleCards);
-    private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.DANGER);
+    private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.dangerText());
     private final PrimaryButton submit = new PrimaryButton("Create Account");
     private final AppButton backToSignIn = new AppButton("Back to sign in", AppButton.Variant.SECONDARY);
     private final JScrollPane scroll;
@@ -159,10 +161,10 @@ public class SignUpForm extends JPanel implements Theme.Themed {
         col.setBorder(new EmptyBorder(24, 24, 24, 24));
         JLabel heading = new JLabel("Create Grovia Account");
         heading.setFont(Theme.font(Font.BOLD, 24));
-        heading.setForeground(Theme.TEXT);
+        heading.setForeground(Theme.text());
         JLabel sub = new JLabel("Sign up as a Client, Supplier, or Rider.");
         sub.setFont(Theme.font(Font.PLAIN, 13));
-        sub.setForeground(Theme.MUTED);
+        sub.setForeground(Theme.muted());
         addTo(col, heading, 0);
         addTo(col, sub, 2);
         addTo(col, field("Account Role *", role), 14);
@@ -206,6 +208,15 @@ public class SignUpForm extends JPanel implements Theme.Themed {
     @Override
     public final void refreshTheme() {
         error.setForeground(Theme.dangerText());
+        Color lblColor = Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.ON_DARK_MUTED
+                : com.javarice.gwds.ui.theme.ThemePalette.SLATE_600;
+        for (JLabel l : fieldLabels) {
+            l.setForeground(lblColor);
+        }
+    }
+
+    public void focusFirst() {
+        fullName.requestFocusInWindow();
     }
 
     private static JPanel verticalPanel() {
@@ -223,11 +234,11 @@ public class SignUpForm extends JPanel implements Theme.Themed {
         col.add(c);
     }
 
-    private static JComponent field(String text, JComponent input) {
+    private JComponent field(String text, JComponent input) {
         return labeledComponent(text, input, 38);
     }
 
-    private static JComponent labeledComponent(String text, JComponent input, int height) {
+    private JComponent labeledComponent(String text, JComponent input, int height) {
         JPanel p = new JPanel(new BorderLayout(0, 4));
         p.setOpaque(false);
         JLabel l = new JLabel(text);
@@ -235,6 +246,7 @@ public class SignUpForm extends JPanel implements Theme.Themed {
         l.setForeground(Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.ON_DARK_MUTED
                 : com.javarice.gwds.ui.theme.ThemePalette.SLATE_600);
         l.setLabelFor(input);
+        fieldLabels.add(l);
         p.add(l, BorderLayout.NORTH);
         p.add(stretch(input, height), BorderLayout.CENTER);
         p.setMaximumSize(new Dimension(MAX_WIDTH, p.getPreferredSize().height));
@@ -312,8 +324,10 @@ public class SignUpForm extends JPanel implements Theme.Themed {
     public void showError(String message) {
         error.setText(message);
         error.setVisible(true);
+        error.getAccessibleContext().setAccessibleName("Error: " + message);
         revalidate();
         repaint();
+        javax.swing.SwingUtilities.invokeLater(() -> error.scrollRectToVisible(new java.awt.Rectangle(0, 0, 10, 40)));
     }
 
     public void clearError() {

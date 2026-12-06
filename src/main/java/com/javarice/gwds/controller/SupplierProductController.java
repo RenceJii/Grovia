@@ -42,8 +42,9 @@ public class SupplierProductController extends ProductController {
     @Override
     public List<Column<Product>> columns() {
         return List.of(
-                Column.of("ID", Column.Kind.INTEGER, 50, Product::getId),
-                Column.text("Product", 170, Product::getName),
+                Column.of("ID", Column.Kind.ID, 50, Product::getId),
+                Column.withIcon("Product", 215, Product::getName,
+                        p -> com.javarice.gwds.ui.components.ProductImages.thumb(p.getName(), 30)),
                 Column.text("Category", 110, Product::getCategory),
                 Column.text("Unit", 105, Product::getUnit),
                 Column.of("Retail", Column.Kind.CURRENCY, 90, Product::getRetailPrice),
@@ -119,13 +120,29 @@ public class SupplierProductController extends ProductController {
     @Override
     public List<ExtraAction<Product>> extraActions() {
         return List.of(
-                new ExtraAction<>("Register Item", AppButton.Variant.PRIMARY,
+                new ExtraAction<>("Restock", AppButton.Variant.SECONDARY,
+                        p -> true,
+                        (owner, p) -> {
+                            com.javarice.gwds.ui.forms.RestockForm form =
+                                    new com.javarice.gwds.ui.forms.RestockForm(services, null, supplier, p);
+                            com.javarice.gwds.ui.components.FormDialog dlg = new com.javarice.gwds.ui.components.FormDialog(
+                                    owner, "Restock " + p.getName(),
+                                    "Add incoming inventory for " + p.getName() + " (current stock: " + p.getStockQuantity() + ").",
+                                    form, "Record Restock");
+                            dlg.setAsync(savesToDatabase());
+                            com.javarice.gwds.model.RestockTransaction[] created = new com.javarice.gwds.model.RestockTransaction[1];
+                            dlg.setSaveAction(() -> created[0] = services.restocks.supplierCreate(supplier, form.toDraft()));
+                            return dlg.open() && created[0] != null
+                                    ? "Restocked +" + created[0].getQuantityAdded() + " " + p.getUnit() + " of " + p.getName() + "."
+                                    : null;
+                        }),
+                ExtraAction.async("Register Item", AppButton.Variant.PRIMARY,
                         p -> !p.isRegistered(),
                         (owner, p) -> {
                             services.products.supplierSetRegistered(supplier, p.getId(), true);
                             return p.getName() + " is now Registered in the catalog.";
                         }),
-                new ExtraAction<>("Deregister Item", AppButton.Variant.SECONDARY,
+                ExtraAction.async("Deregister Item", AppButton.Variant.SECONDARY,
                         Product::isRegistered,
                         (owner, p) -> {
                             services.products.supplierSetRegistered(supplier, p.getId(), false);

@@ -180,7 +180,7 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         TableStyler.apply(table, controller.columns());
         tableScroll = new JScrollPane(table);
         tableScroll.setBorder(BorderFactory.createEmptyBorder());
-        tableScroll.getViewport().setBackground(Theme.surface());
+        TableStyler.styleScrollPane(tableScroll);
 
         emptyNoData = new EmptyState("+  " + controller.addLabel(), AppButton.Variant.PRIMARY, this::onAdd);
         emptyNoData.setTexts(controller.emptyTitle(), controller.emptyHint());
@@ -219,7 +219,9 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         JPanel center = new JPanel(new BorderLayout(Theme.SPACE_MD, 0));
         center.setOpaque(false);
         center.add(tableCard, BorderLayout.CENTER);
-        center.add(detailsCard, BorderLayout.EAST);
+        if (controller.showsDetailsPanel()) {
+            center.add(detailsCard, BorderLayout.EAST);
+        }
 
         countLabel.setFont(Theme.font(Font.PLAIN, 12));
         countLabel.setForeground(Theme.muted());
@@ -229,7 +231,15 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         keys.setForeground(Theme.muted());
         JPanel south = new JPanel(new BorderLayout());
         south.setOpaque(false);
-        south.add(countLabel, BorderLayout.WEST);
+        JPanel southLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        southLeft.setOpaque(false);
+        southLeft.add(countLabel);
+        AppButton exportCsv = new AppButton("Export CSV", AppButton.Variant.SECONDARY).compact();
+        exportCsv.setName("crud.exportCsv");
+        exportCsv.setToolTipText("Export visible rows to a CSV spreadsheet");
+        exportCsv.addActionListener(e -> com.javarice.gwds.util.ExportUtil.exportTableToCsv(this, table, controller.title()));
+        southLeft.add(exportCsv);
+        south.add(southLeft, BorderLayout.WEST);
         south.add(keys, BorderLayout.EAST);
 
         add(north, BorderLayout.NORTH);
@@ -281,6 +291,17 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         table.getActionMap().put("crud.view", action(this::onView));
         getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_N, KeyEvent.CTRL_DOWN_MASK), "crud.add");
         getActionMap().put("crud.add", action(this::onAdd));
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_F, KeyEvent.CTRL_DOWN_MASK), "crud.search");
+        getActionMap().put("crud.search", action(() -> {
+            search.requestFocusInWindow();
+            search.selectAll();
+        }));
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_E, KeyEvent.CTRL_DOWN_MASK), "crud.edit");
+        getActionMap().put("crud.edit", action(this::onEdit));
+        search.registerKeyboardAction(e -> {
+            search.setText("");
+            applyFilter();
+        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_FOCUSED);
     }
 
     private static AbstractAction action(Runnable r) {
@@ -294,16 +315,77 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
 
     // ---------------------------------------------------------------- READ
 
-    /** Reloads the table from the in-memory collection, keeping the selection if possible. */
+    /** Reloads the table from the in-memory collection, keeping filter options & selection current. */
     @Override
     public final void refresh() {
         T selected = getSelected();
+        syncFilterOptions();
         model.setRows(controller.loadAll());
         applyFilter();
         if (selected != null) {
             selectRecord(selected);
         }
         onSelectionChanged();
+        if (SwingUtilities.getWindowAncestor(this) instanceof com.javarice.gwds.ui.ConsoleFrame cf) {
+            cf.refreshBadges();
+        }
+    }
+
+    private void syncFilterOptions() {
+        List<String> latest = controller.filterOptions();
+        if (latest.isEmpty()) {
+            return;
+        }
+        boolean same = latest.size() == filter.getItemCount();
+        for (int i = 0; same && i < latest.size(); i++) {
+            if (!latest.get(i).equals(filter.getItemAt(i))) {
+                same = false;
+            }
+        }
+        if (same) {
+            return;
+        }
+        Object prev = filter.getSelectedItem();
+        java.awt.event.ActionListener[] listeners = filter.getActionListeners();
+        for (java.awt.event.ActionListener l : listeners) {
+            filter.removeActionListener(l);
+        }
+        filter.removeAllItems();
+        for (String opt : latest) {
+            filter.addItem(opt);
+        }
+        if (prev != null && latest.contains(prev)) {
+            filter.setSelectedItem(prev);
+        } else if (filter.getItemCount() > 0) {
+            filter.setSelectedIndex(0);
+        }
+        for (java.awt.event.ActionListener l : listeners) {
+            filter.addActionListener(l);
+        }
+    }
+
+    /** Deep-link helper: applies a filter preset (if present) and selects a specific record ID. */
+    public void applyPresetAndSelect(String filterPreset, Integer recordId) {
+        search.setText("");
+        if (filterPreset != null && !filterPreset.isBlank()) {
+            for (int i = 0; i < filter.getItemCount(); i++) {
+                if (filterPreset.equalsIgnoreCase(filter.getItemAt(i))) {
+                    filter.setSelectedIndex(i);
+                    break;
+                }
+            }
+        } else if (filter.getItemCount() > 0) {
+            filter.setSelectedIndex(0);
+        }
+        applyFilter();
+        if (recordId != null) {
+            for (T row : model.getRows()) {
+                if (controller.idOf(row) == recordId) {
+                    selectRecord(row);
+                    break;
+                }
+            }
+        }
     }
 
     private void applyFilter() {
@@ -371,7 +453,7 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
     @Override
     public void refreshTheme() {
         table.setBackground(Theme.surface());
-        tableScroll.getViewport().setBackground(Theme.surface());
+        TableStyler.styleScrollPane(tableScroll);
         detailsScroll.setBackground(Theme.surface());
         detailsScroll.getViewport().setBackground(Theme.surface());
         onSelectionChanged();
@@ -440,10 +522,22 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         root.add(sp, BorderLayout.CENTER);
         AppButton close = new AppButton("Close", AppButton.Variant.PRIMARY);
         close.addActionListener(e -> dialog.dispose());
+        AppButton print = new AppButton("Print / Save PDF", AppButton.Variant.SECONDARY);
+        print.setName("details.print");
+        print.addActionListener(e -> com.javarice.gwds.util.ExportUtil.printDetails(dialog, d));
+        AppButton copy = new AppButton("Copy Details", AppButton.Variant.SECONDARY);
+        copy.setName("details.copy");
+        copy.addActionListener(e -> {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new java.awt.datatransfer.StringSelection(plainText(d)), null);
+            Toast.success(dialog.getContentPane(), d.getTitle() + " details copied to the clipboard.");
+        });
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         footer.setBackground(Theme.canvas());
         footer.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.border()), new EmptyBorder(14, 24, 14, 24)));
+        footer.add(print);
+        footer.add(copy);
         footer.add(close);
         root.add(footer, BorderLayout.SOUTH);
         dialog.setContentPane(root);
@@ -454,6 +548,31 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         dialog.setSize(new Dimension(Math.max(540, dialog.getWidth() + 30), Math.min(dialog.getHeight() + 20, 680)));
         dialog.setLocationRelativeTo(owner());
         dialog.setVisible(true);
+    }
+
+    /** The details as plain text, for the clipboard. */
+    static String plainText(RecordDetails d) {
+        StringBuilder sb = new StringBuilder(d.getTitle());
+        if (d.getSubtitle() != null && !d.getSubtitle().isEmpty()) {
+            sb.append('\n').append(d.getSubtitle());
+        }
+        if (d.getStatus() != null && !d.getStatus().isEmpty()) {
+            sb.append("\nStatus: ").append(d.getStatus());
+        }
+        for (RecordDetails.Row r : d.getRows()) {
+            if (r.section) {
+                sb.append("\n\n").append(r.label.toUpperCase());
+            } else {
+                sb.append('\n').append(r.label).append(": ").append(r.value);
+            }
+        }
+        if (!d.getExtraText().isEmpty()) {
+            sb.append("\n\n").append(d.getExtraTitle().toUpperCase());
+            for (String line : d.getExtraText()) {
+                sb.append("\n- ").append(line);
+            }
+        }
+        return sb.toString();
     }
 
     // ---------------------------------------------------------------- CREATE / UPDATE / DELETE
@@ -503,16 +622,44 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
             return;
         }
         String label = controller.label(sel);
-        if (controller.delete(owner(), sel)) {
-            table.clearSelection();
-            refresh();
-            Toast.success(this, controller.entityName() + " \"" + label + "\" was deleted.");
+        if (!controller.confirmDelete(owner(), sel)) {
+            return;
         }
+        UiAsync.run(this, controller.savesToDatabase(),
+                () -> {
+                    controller.performDelete(sel);
+                    return Boolean.TRUE;
+                },
+                ok -> {
+                    table.clearSelection();
+                    refresh();
+                    Toast.success(this, controller.entityName() + " \"" + label + "\" was deleted.");
+                },
+                e -> Dialogs.error(owner(), "Cannot delete " + controller.entityName().toLowerCase(), e.getMessage()),
+                null,
+                deleteButton);
     }
 
     private void runExtra(ExtraAction<T> x) {
         T sel = requireSelection(x.label().toLowerCase());
         if (sel == null) {
+            return;
+        }
+        int idx = extras.indexOf(x);
+        AppButton trigger = idx >= 0 && idx < extraButtons.size() ? extraButtons.get(idx) : null;
+        if (x.runsInBackground()) {
+            UiAsync.run(this, controller.savesToDatabase(),
+                    () -> x.perform(owner(), sel),
+                    message -> {
+                        if (message != null) {
+                            refresh();
+                            selectRecord(sel);
+                            Toast.success(this, message);
+                        }
+                    },
+                    e -> Dialogs.error(owner(), x.label(), e.getMessage()),
+                    null,
+                    trigger);
             return;
         }
         try {
@@ -524,6 +671,8 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
             }
         } catch (ValidationException e) {
             Dialogs.error(owner(), x.label(), e.getMessage());
+        } catch (RuntimeException e) {
+            Dialogs.error(owner(), x.label(), e.getMessage() == null ? e.toString() : e.getMessage());
         }
     }
 

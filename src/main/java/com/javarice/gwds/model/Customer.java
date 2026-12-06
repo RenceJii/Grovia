@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
  */
 public class Customer extends User {
 
+    public static final String UPGRADE_PREFIX = "[Upgrade -> ";
+
     private String businessName = "";
     private String contactNumber = "";
     private String deliveryAddress = "";
@@ -29,9 +31,45 @@ public class Customer extends User {
         return "Customer";
     }
 
-    /** isMember attribute of the class diagram: only APPROVED memberships count. */
+    /** True when an already-approved member is waiting for an administrator to review a tier upgrade. */
+    public boolean isPendingUpgrade() {
+        return membershipStatus == MembershipStatus.PENDING
+                && membershipDocuments != null && membershipDocuments.startsWith(UPGRADE_PREFIX);
+    }
+
+    /** Requested upgrade tier parsed from pending upgrade documents, or null if none. */
+    public MembershipTier getPendingUpgradeTier() {
+        if (!isPendingUpgrade()) {
+            return null;
+        }
+        int end = membershipDocuments.indexOf(']');
+        if (end <= UPGRADE_PREFIX.length()) {
+            return null;
+        }
+        try {
+            return MembershipTier.valueOf(membershipDocuments.substring(UPGRADE_PREFIX.length(), end).trim());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    /** Supporting documents with any internal upgrade marker stripped for clean display. */
+    public String getDisplayMembershipDocuments() {
+        if (membershipDocuments == null) {
+            return "";
+        }
+        if (membershipDocuments.startsWith(UPGRADE_PREFIX)) {
+            int end = membershipDocuments.indexOf(']');
+            if (end > UPGRADE_PREFIX.length()) {
+                return membershipDocuments.substring(end + 1).trim();
+            }
+        }
+        return membershipDocuments;
+    }
+
+    /** isMember attribute: approved members keep active benefits while a tier upgrade is pending review. */
     public boolean isMember() {
-        return membershipStatus == MembershipStatus.APPROVED;
+        return membershipStatus == MembershipStatus.APPROVED || isPendingUpgrade();
     }
 
     /** Submits a membership application; it waits for an administrator's review. */
@@ -146,6 +184,8 @@ public class Customer extends User {
 
     public void resetConsecutiveCancellations() {
         this.consecutiveCancellations = 0;
+        this.warningNotice = "";
+        this.warningSentAt = null;
     }
 
     public boolean isFlaggedForCancellations() {

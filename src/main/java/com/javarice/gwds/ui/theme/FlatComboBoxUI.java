@@ -105,9 +105,9 @@ public class FlatComboBoxUI extends BasicComboBoxUI {
                 return super.computePopupBounds(px, py, min instanceof Integer ? Math.max(pw, (Integer) min) : pw, ph);
             }
         };
-        popup.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        popup.getList().setSelectionBackground(Theme.PRIMARY_LIGHT);
-        popup.getList().setSelectionForeground(Theme.TEXT);
+        popup.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        popup.getList().setSelectionBackground(Theme.accentTint());
+        popup.getList().setSelectionForeground(Theme.text());
         return popup;
     }
 

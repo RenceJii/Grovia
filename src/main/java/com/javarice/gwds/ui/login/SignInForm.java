@@ -37,7 +37,7 @@ public class SignInForm extends JPanel implements Theme.Themed {
 
     private final ModernTextField username = new ModernTextField("");
     private final ModernPasswordField password = new ModernPasswordField();
-    private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.DANGER);
+    private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.dangerText());
     private final JLabel caps = new JLabel("Caps Lock is on");
     private final JLabel heading = new JLabel("Welcome back");
     private final JLabel subtitle = new JLabel("Sign in to your Grovia workspace");
@@ -69,7 +69,7 @@ public class SignInForm extends JPanel implements Theme.Themed {
         password.setFont(Theme.font(Font.PLAIN, 14));
 
         caps.setFont(Theme.font(Font.BOLD, 11));
-        caps.setForeground(Theme.WARNING);
+        caps.setForeground(Theme.warningText());
         caps.setVisible(false);
         password.addKeyListener(new KeyAdapter() {
             @Override

@@ -109,7 +109,21 @@ public class DetailsView extends JPanel implements Scrollable {
             add(Box.createVerticalStrut(8));
             add(left(new StatusBadge(d.getStatus())));
         }
+        if (d.getHeaderWidget() != null) {
+            add(Box.createVerticalStrut(10));
+            JComponent hw = d.getHeaderWidget().get();
+            JPanel hWrap = new JPanel(new BorderLayout());
+            hWrap.setOpaque(false);
+            hWrap.add(hw, BorderLayout.CENTER);
+            hWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+            hWrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, hw.getPreferredSize().height + 4));
+            add(hWrap);
+        }
         add(Box.createVerticalStrut(10));
+        if (d.isExtraFirst() && d.getExtra() != null) {
+            appendExtra(d);
+            add(Box.createVerticalStrut(8));
+        }
         for (RecordDetails.Row r : d.getRows()) {
             if (r.section) {
                 add(Box.createVerticalStrut(10));
@@ -134,24 +148,28 @@ public class DetailsView extends JPanel implements Scrollable {
             add(left(v));
             add(Box.createVerticalStrut(8));
         }
-        if (d.getExtra() != null) {
-            add(Box.createVerticalStrut(6));
-            JLabel s = new JLabel(d.getExtraTitle());
-            s.setFont(Theme.font(Font.BOLD, 13));
-            s.setForeground(Theme.brand());
-            add(left(s));
-            add(Box.createVerticalStrut(6));
-            JComponent extra = d.getExtra().get();
-            JPanel wrap = new JPanel(new BorderLayout());
-            wrap.setOpaque(false);
-            wrap.add(extra);
-            wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
-            wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, extra.getPreferredSize().height));
-            add(wrap);
+        if (!d.isExtraFirst() && d.getExtra() != null) {
+            appendExtra(d);
         }
         add(Box.createVerticalGlue());
         revalidate();
         repaint();
+    }
+
+    private void appendExtra(RecordDetails d) {
+        add(Box.createVerticalStrut(4));
+        JLabel s = new JLabel(d.getExtraTitle());
+        s.setFont(Theme.font(Font.BOLD, 13));
+        s.setForeground(Theme.brand());
+        add(left(s));
+        add(Box.createVerticalStrut(6));
+        JComponent extra = d.getExtra().get();
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.setOpaque(false);
+        wrap.add(extra);
+        wrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, extra.getPreferredSize().height));
+        add(wrap);
     }
 
     private static JPanel left(JComponent c) {

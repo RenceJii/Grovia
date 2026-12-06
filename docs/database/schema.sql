@@ -1,10 +1,10 @@
--- Copy of src/main/resources/com/javarice/gwds/db/V1__create_schema.sql (the file the app runs).
--- Grovia creates and upgrades its database by itself; this copy is for reading or a manual import
--- in phpMyAdmin: create the database first:
+-- Complete schema reference (migrations V1 through V4 combined).
+-- Grovia creates and upgrades its database automatically on startup; this consolidated script
+-- is for reading or a manual import in phpMyAdmin: create the database first:
 --   CREATE DATABASE grovia CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- =====================================================================================
--- Grovia: Grocery Wholesale Distribution System -- schema version 1
+-- Grovia: Grocery Wholesale Distribution System -- schema version 4
 -- Target: MariaDB 10.4+ (XAMPP) and MySQL 8.0+. Engine InnoDB (transactions, foreign keys).
 --
 -- Design notes
@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS users (
     role           ENUM('ADMINISTRATOR', 'CUSTOMER', 'SUPPLIER', 'RIDER') NOT NULL,
     full_name      VARCHAR(80)   NOT NULL DEFAULT '' COMMENT 'suppliers may leave the contact person empty',
     email          VARCHAR(80)   NULL COMMENT 'stored lower-case; NULL when not given (suppliers only)',
+    gmail_address  VARCHAR(80)   NULL COMMENT 'optional linked @gmail.com address',
     username       VARCHAR(50)   NULL COMMENT 'NULL for accounts that cannot sign in',
     password_hash  VARCHAR(255)  NULL COMMENT 'pbkdf2_sha256$iterations$salt$hash; never the password',
     created_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -65,9 +66,13 @@ CREATE TABLE IF NOT EXISTS customers (
     delivery_address        VARCHAR(150)  NOT NULL,
     service_area_id         INT UNSIGNED  NOT NULL COMMENT 'the customer''s barangay',
     membership_status       ENUM('NONE', 'PENDING', 'APPROVED', 'DENIED') NOT NULL DEFAULT 'NONE',
+    membership_tier         ENUM('STANDARD', 'SILVER', 'GOLD') NOT NULL DEFAULT 'STANDARD',
     membership_documents    VARCHAR(200)  NOT NULL DEFAULT '',
     membership_reviewed_by  VARCHAR(80)   NOT NULL DEFAULT '' COMMENT 'name of the reviewing administrator',
     registered_on           DATE          NOT NULL,
+    consecutive_cancellations INT UNSIGNED NOT NULL DEFAULT 0,
+    warning_notice          VARCHAR(300)  NOT NULL DEFAULT '',
+    warning_sent_at         DATETIME      NULL,
     CONSTRAINT pk_customers PRIMARY KEY (user_id),
     CONSTRAINT ck_customers_role CHECK (role = 'CUSTOMER'),
     CONSTRAINT fk_customers_user FOREIGN KEY (user_id, role) REFERENCES users (user_id, role)
@@ -82,12 +87,14 @@ CREATE TABLE IF NOT EXISTS suppliers (
     user_id           INT UNSIGNED  NOT NULL,
     role              ENUM('ADMINISTRATOR', 'CUSTOMER', 'SUPPLIER', 'RIDER') NOT NULL DEFAULT 'SUPPLIER' COMMENT 'always SUPPLIER; part of the subtype key',
     company_name      VARCHAR(80)   NOT NULL,
+    business_permit_tin VARCHAR(60) NOT NULL DEFAULT '',
     category          ENUM('Meat', 'Fruits & Vegetables', 'Seafood', 'Rice, Baking & Pantry', 'Dairy') NOT NULL,
     products_offered  VARCHAR(250)  NOT NULL,
     service_area      VARCHAR(200)  NOT NULL COMMENT 'free text, e.g. Cebu Province, Visayas & Mindanao',
     contact_number    VARCHAR(20)   NOT NULL,
     alternate_number  VARCHAR(20)   NOT NULL DEFAULT '',
     address           VARCHAR(150)  NOT NULL DEFAULT '',
+    warehouse_address VARCHAR(150)  NOT NULL DEFAULT '',
     logo              VARCHAR(100)  NOT NULL DEFAULT '' COMMENT 'image file bundled with the app',
     is_verified       TINYINT(1)    NOT NULL DEFAULT 0,
     CONSTRAINT pk_suppliers PRIMARY KEY (user_id),
@@ -113,9 +120,13 @@ CREATE TABLE IF NOT EXISTS administrators (
 CREATE TABLE IF NOT EXISTS riders (
     user_id         INT UNSIGNED  NOT NULL,
     role            ENUM('ADMINISTRATOR', 'CUSTOMER', 'SUPPLIER', 'RIDER') NOT NULL DEFAULT 'RIDER' COMMENT 'always RIDER; part of the subtype key',
-    contact_number  VARCHAR(20)   NOT NULL,
-    vehicle         VARCHAR(60)   NOT NULL,
-    is_active       TINYINT(1)    NOT NULL DEFAULT 1,
+    contact_number    VARCHAR(20)   NOT NULL,
+    vehicle_type      VARCHAR(30)   NOT NULL DEFAULT '',
+    plate_number      VARCHAR(30)   NOT NULL DEFAULT '',
+    vehicle           VARCHAR(60)   NOT NULL,
+    is_active         TINYINT(1)    NOT NULL DEFAULT 1,
+    rider_status      ENUM('ACTIVE', 'OFF_DUTY', 'SICK_LEAVE', 'LEAVE') NOT NULL DEFAULT 'ACTIVE',
+    status_updated_at DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT pk_riders PRIMARY KEY (user_id),
     CONSTRAINT ck_riders_role CHECK (role = 'RIDER'),
     CONSTRAINT fk_riders_user FOREIGN KEY (user_id, role) REFERENCES users (user_id, role)
@@ -137,6 +148,7 @@ CREATE TABLE IF NOT EXISTS products (
     member_discount_percent  DECIMAL(5,2)   NOT NULL DEFAULT 0.00,
     stock_quantity           INT UNSIGNED   NOT NULL DEFAULT 0,
     reorder_level            INT UNSIGNED   NOT NULL DEFAULT 0,
+    is_registered            TINYINT(1)     NOT NULL DEFAULT 1,
     created_at               TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at               TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT pk_products PRIMARY KEY (product_id),
@@ -156,7 +168,7 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_id   INT UNSIGNED   NOT NULL,
     order_date    DATETIME       NOT NULL,
     customer_tag  ENUM('Member', 'Non-member') NOT NULL COMMENT 'membership when the order was placed',
-    status        ENUM('PENDING', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED')
+    status        ENUM('PENDING', 'PREPARING', 'DIRECT_PURCHASE', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED')
                   NOT NULL DEFAULT 'PENDING',
     fulfillment   ENUM('DELIVERY', 'PICKUP') NOT NULL,
     notes         VARCHAR(300)   NOT NULL DEFAULT '',
@@ -256,3 +268,57 @@ CREATE TABLE IF NOT EXISTS delivery_settings (
     CONSTRAINT ck_delivery_settings_discount CHECK (member_delivery_discount_percent BETWEEN 0 AND 100)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
   COMMENT = 'Delivery fee rules: fee = base_fee + rate_per_km x distance, less the member discount';
+
+CREATE TABLE IF NOT EXISTS supplier_expenses (
+    expense_id    INT UNSIGNED   NOT NULL AUTO_INCREMENT,
+    supplier_id   INT UNSIGNED   NOT NULL,
+    category      VARCHAR(60)    NOT NULL,
+    description   VARCHAR(200)   NOT NULL DEFAULT '',
+    amount        DECIMAL(15,2)  NOT NULL,
+    expense_date  DATE           NOT NULL,
+    created_at    TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_supplier_expenses PRIMARY KEY (expense_id),
+    CONSTRAINT fk_supplier_expenses_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers (user_id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_supplier_expenses_amount CHECK (amount >= 0.01),
+    INDEX ix_supplier_expenses_date (expense_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+  COMMENT = 'Operational expenses recorded by suppliers';
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    message_id    INT UNSIGNED   NOT NULL AUTO_INCREMENT,
+    sender_id     INT UNSIGNED   NOT NULL,
+    recipient_id  INT UNSIGNED   NOT NULL,
+    body          VARCHAR(1000)  NOT NULL,
+    sent_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    is_read       TINYINT(1)     NOT NULL DEFAULT 0,
+    CONSTRAINT pk_chat_messages PRIMARY KEY (message_id),
+    CONSTRAINT fk_chat_sender FOREIGN KEY (sender_id) REFERENCES users (user_id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_chat_recipient FOREIGN KEY (recipient_id) REFERENCES users (user_id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_chat_not_self CHECK (sender_id <> recipient_id),
+    INDEX ix_chat_pair_time (sender_id, recipient_id, sent_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+  COMMENT = 'Role-scoped direct messages between platform participants';
+
+CREATE TABLE IF NOT EXISTS issue_reports (
+    report_id       INT UNSIGNED   NOT NULL AUTO_INCREMENT,
+    reporter_id     INT UNSIGNED   NOT NULL,
+    category        VARCHAR(40)    NOT NULL,
+    subject         VARCHAR(120)   NOT NULL,
+    description     VARCHAR(2000)  NOT NULL,
+    status          VARCHAR(20)    NOT NULL DEFAULT 'OPEN',
+    submitted_at    DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    admin_feedback  VARCHAR(2000)  NOT NULL DEFAULT '',
+    responded_by    INT UNSIGNED   NULL,
+    responded_at    DATETIME       NULL,
+    CONSTRAINT pk_issue_reports PRIMARY KEY (report_id),
+    CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES users (user_id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_report_responder FOREIGN KEY (responded_by) REFERENCES users (user_id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_report_status CHECK (status IN ('OPEN', 'IN_PROGRESS', 'RESOLVED')),
+    INDEX ix_report_status_time (status, submitted_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+  COMMENT = 'Problems reported by clients, suppliers and riders, with administrator feedback';

@@ -38,7 +38,7 @@ public class RiderController extends ModuleController<Rider> {
     @Override
     public List<Column<Rider>> columns() {
         return List.of(
-                Column.of("ID", Column.Kind.INTEGER, 60, Rider::getId),
+                Column.of("ID", Column.Kind.ID, 60, Rider::getId),
                 Column.text("Full Name", 170, Rider::getFullName),
                 Column.text("Contact", 125, Rider::getContactNumber),
                 Column.text("Vehicle", 170, Rider::getVehicle),

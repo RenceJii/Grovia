@@ -52,13 +52,20 @@ public class SupplierExpenseService {
     }
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public SupplierExpenseService(DataStore store) {
         this.store = store;
     }
 
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
+    }
+
     public SupplierExpense create(Supplier supplier, SupplierExpense draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireSupplier(supplier, "Only suppliers can record operational expenses.",
+                    "You can only record expenses for your own supplier account.");
             Validators.require(supplier != null && store.suppliers().exists(supplier.getId()),
                     "Sign in as a supplier to record an expense.");
             Validators.require(draft != null, "No expense data was provided.");
@@ -88,8 +95,30 @@ public class SupplierExpenseService {
         return store.supplierExpenses().findById(id);
     }
 
+    public SupplierExpense update(Supplier supplier, int id, SupplierExpense draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            guard.requireSupplier(supplier, "Only suppliers can edit operational expenses.",
+                    "You can only edit expenses belonging to your own supplier account.");
+            SupplierExpense ex = store.supplierExpenses().findById(id)
+                    .orElseThrow(() -> new ValidationException("Expense #" + id + " no longer exists."));
+            Validators.require(supplier != null && ex.getSupplier() == supplier, "This expense does not belong to you.");
+            Validators.require(draft != null, "No expense data was provided.");
+            ex.setCategory(Validators.requireText(draft.getCategory(), "Category", 60));
+            ex.setDescription(Validators.optionalText(draft.getDescription(), "Description", 200));
+            double amt = Validators.cents(draft.getAmount());
+            Validators.requireRange(amt, 0.01, 10_000_000, "Amount");
+            ex.setAmount(amt);
+            Validators.requireSelected(draft.getExpenseDate(), "the expense date");
+            Validators.require(!draft.getExpenseDate().isAfter(LocalDate.now()), "The expense date cannot be in the future.");
+            ex.setExpenseDate(draft.getExpenseDate());
+            return ex;
+        });
+    }
+
     public void delete(Supplier supplier, int id) throws ValidationException {
         Tx.run(store, () -> {
+            guard.requireSupplier(supplier, "Only suppliers can delete operational expenses.",
+                    "You can only delete expenses belonging to your own supplier account.");
             SupplierExpense ex = store.supplierExpenses().findById(id)
                     .orElseThrow(() -> new ValidationException("Expense #" + id + " no longer exists."));
             Validators.require(supplier != null && ex.getSupplier() == supplier, "This expense does not belong to you.");
@@ -109,7 +138,8 @@ public class SupplierExpenseService {
         Map<String, Double> chart = initSeries(p, ref);
 
         for (Order o : store.orders().findAll()) {
-            if (o.getStatus() == OrderStatus.CANCELLED) {
+            if (o.getStatus() == OrderStatus.CANCELLED
+                    || (o.getDelivery() != null && o.getDelivery().getStatus() == com.javarice.gwds.model.DeliveryStatus.FAILED)) {
                 continue;
             }
             LocalDate d = o.getOrderDate().toLocalDate();
@@ -130,7 +160,8 @@ public class SupplierExpenseService {
                 String bucket = bucketKey(o, p);
                 chart.merge(bucket, orderRev, Double::sum);
                 entries.add(new LedgerEntry(d, "Revenue", o.getCode(),
-                        units + " unit(s) sold to " + (o.getCustomer() == null ? "Customer" : o.getCustomer().getFullName()),
+                        units + " unit(s) to " + (o.getCustomer() == null ? "Client" : o.getCustomer().getFullName())
+                                + " • " + o.getStatus(),
                         orderRev));
             }
         }

@@ -170,10 +170,10 @@ public class AppButton extends JButton {
                 }
                 if (pressed) {
                     Color fill = new Color(30, 58, 138, 22);
-                    return new StyleSpec(fill, fill, Theme.BRAND, null, null);
+                    return new StyleSpec(fill, fill, ThemePalette.COBALT_SLATE, null, null);
                 }
                 Color fill = ThemePalette.withAlpha(ThemePalette.COBALT_SLATE, Math.round(hover * 16));
-                return new StyleSpec(fill, fill, Theme.BRAND, null, null);
+                return new StyleSpec(fill, fill, ThemePalette.COBALT_SLATE, null, null);
             }
             default: { // SECONDARY
                 if (dark) {
@@ -181,19 +181,19 @@ public class AppButton extends JButton {
                         return new StyleSpec(ThemePalette.DARK_SURFACE_ELEVATED, ThemePalette.DARK_SURFACE,
                                 ThemePalette.DARK_TEXT, ThemePalette.CHAMPAGNE_GOLD, null);
                     }
-                    Color top = ThemePalette.blend(ThemePalette.DARK_SURFACE_ELEVATED, new Color(0x1D2D4A), hover);
-                    Color bottom = ThemePalette.blend(ThemePalette.DARK_SURFACE, ThemePalette.DARK_SURFACE_ELEVATED, hover);
-                    Color border = ThemePalette.blend(ThemePalette.DARK_BORDER, ThemePalette.DARK_BORDER_STRONG, hover);
+                    Color top = ThemePalette.blend(new Color(22, 36, 62, 220), new Color(30, 48, 82, 240), hover);
+                    Color bottom = ThemePalette.blend(new Color(14, 24, 43, 235), ThemePalette.DARK_SURFACE_ELEVATED, hover);
+                    Color border = ThemePalette.blend(new Color(255, 255, 255, 36), ThemePalette.CHAMPAGNE_GOLD, hover * 0.45f);
                     Color text = ThemePalette.blend(ThemePalette.DARK_TEXT, Theme.CHAMPAGNE, hover * 0.55f);
-                    return new StyleSpec(top, bottom, text, border, new Color(255, 255, 255, 18));
+                    return new StyleSpec(top, bottom, text, border, new Color(255, 255, 255, 26));
                 }
                 if (pressed) {
-                    return new StyleSpec(Theme.SURFACE_ALT, ThemePalette.STONE, Theme.TEXT, Theme.BORDER_HOVER, null);
+                    return new StyleSpec(ThemePalette.WARM_SLATE, ThemePalette.STONE, ThemePalette.INK, ThemePalette.BORDER_STRONG, null);
                 }
                 Color top = Color.WHITE;
-                Color bottom = ThemePalette.blend(ThemePalette.ALABASTER, Theme.SURFACE_ALT, hover);
-                Color border = ThemePalette.blend(Theme.BORDER, Theme.BORDER_HOVER, hover);
-                Color text = ThemePalette.blend(Theme.TEXT, Theme.BRAND, hover);
+                Color bottom = ThemePalette.blend(ThemePalette.ALABASTER, ThemePalette.WARM_SLATE, hover);
+                Color border = ThemePalette.blend(ThemePalette.BORDER_LIGHT, ThemePalette.BORDER_STRONG, hover);
+                Color text = ThemePalette.blend(ThemePalette.INK, ThemePalette.COBALT_SLATE, hover);
                 return new StyleSpec(top, bottom, text, border, new Color(255, 255, 255, 180));
             }
         }

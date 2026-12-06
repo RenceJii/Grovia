@@ -14,14 +14,20 @@ import java.util.Optional;
 public class ServiceAreaService implements CrudService<ServiceArea, ServiceArea> {
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public ServiceAreaService(DataStore store) {
         this.store = store;
     }
 
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
+    }
+
     @Override
     public ServiceArea create(ServiceArea draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can manage service areas.");
             validate(draft, -1);
             return store.serviceAreas().insert(draft);
         });
@@ -40,6 +46,7 @@ public class ServiceAreaService implements CrudService<ServiceArea, ServiceArea>
     @Override
     public ServiceArea update(int id, ServiceArea draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can manage service areas.");
             ServiceArea area = findById(id).orElseThrow(() -> new ValidationException("Service area #" + id + " no longer exists."));
             validate(draft, id);
             area.setBarangay(draft.getBarangay());
@@ -53,6 +60,7 @@ public class ServiceAreaService implements CrudService<ServiceArea, ServiceArea>
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can manage service areas.");
             ServiceArea area = findById(id).orElseThrow(() -> new ValidationException("Service area #" + id + " no longer exists."));
             long deliveries = store.deliveries().findAll().stream().filter(d -> d.getServiceArea() == area).count();
             Validators.require(deliveries == 0, "Barangay " + area.getBarangay() + " is used by " + deliveries

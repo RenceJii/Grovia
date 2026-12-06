@@ -5,23 +5,25 @@ import com.javarice.gwds.ui.theme.ThemePalette;
 import com.javarice.gwds.ui.theme.ThemeTypography;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.LayoutManager;
+import java.awt.Shape;
 import java.awt.geom.RoundRectangle2D;
 import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Rounded surface with a crisp 1px border and no shadow. Fill, border colour and corner arc are
- * configurable, so the same class draws white cards on the canvas and translucent cards on the
- * dark showcase panel.
+ * Frosted glass / rounded surface with specular top rim highlight, luminous perimeter border,
+ * and optional glowing accent bar. Subclasses ({@link Card}) render adaptive Light/Dark glassmorphism.
  */
 public class RoundedPanel extends JPanel {
 
     private Color fill;
     private Color borderColor;
     private Color accentBarColor;
+    private java.util.function.Supplier<Color> accentBarSupplier;
     private final int arc;
 
     public RoundedPanel(LayoutManager layout, Color fill, Color borderColor, int arc, int padding) {
@@ -46,6 +48,10 @@ public class RoundedPanel extends JPanel {
         return borderColor;
     }
 
+    protected boolean glassEffect() {
+        return false;
+    }
+
     public void setFill(Color fill) {
         this.fill = fill;
         repaint();
@@ -56,9 +62,17 @@ public class RoundedPanel extends JPanel {
         repaint();
     }
 
-    /** Optional 3 px top accent strip clipped to this panel's rounded shape. */
+    /** Optional 3 px glowing top accent strip clipped to this panel's rounded shape. */
     public void setAccentBar(Color accentBarColor) {
         this.accentBarColor = accentBarColor;
+        this.accentBarSupplier = null;
+        repaint();
+    }
+
+    /** Dynamic theme-aware accent bar resolved on every paint (auto-adapts on Dark/Light toggle). */
+    public void setAccentBar(java.util.function.Supplier<Color> accentBarSupplier) {
+        this.accentBarSupplier = accentBarSupplier;
+        this.accentBarColor = null;
         repaint();
     }
 
@@ -66,27 +80,71 @@ public class RoundedPanel extends JPanel {
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         ThemeTypography.smooth(g2);
-        float w = getWidth() - 1f;
-        float h = getHeight() - 1f;
+        int width = getWidth();
+        int height = getHeight();
+        float w = width - 1f;
+        float h = height - 1f;
         RoundRectangle2D shape = new RoundRectangle2D.Float(0.5f, 0.5f, w, h, arc, arc);
+
+        boolean glass = glassEffect();
         Color activeFill = currentFill();
         Color activeBorder = currentBorderColor();
-        if (activeFill != null) {
+
+        if (glass) {
+            boolean dark = Theme.isDark();
+            Color topFill = activeFill != null ? ThemePalette.withAlpha(activeFill, dark ? 204 : 236)
+                    : (dark ? new Color(18, 30, 56, 202) : new Color(255, 255, 255, 236));
+            Color botFill = activeFill != null ? ThemePalette.withAlpha(activeFill, dark ? 232 : 244)
+                    : (dark ? new Color(10, 18, 34, 228) : new Color(251, 249, 244, 244));
+            g2.setPaint(new GradientPaint(0f, 0f, topFill, 0f, height, botFill));
+            g2.fill(shape);
+
+            // Top specular frosted glass sheen
+            Shape oldClip = g2.getClip();
+            g2.clip(shape);
+            g2.setPaint(new GradientPaint(0f, 0f,
+                    new Color(255, 255, 255, dark ? 26 : 160),
+                    0f, Math.min(36f, height * 0.25f),
+                    new Color(255, 255, 255, 0)));
+            g2.fillRect(0, 0, width, Math.min(36, Math.max(12, height / 4)));
+            g2.setClip(oldClip);
+        } else if (activeFill != null) {
             g2.setColor(activeFill);
             g2.fill(shape);
         }
-        if (accentBarColor != null) {
-            java.awt.Shape oldClip = g2.getClip();
+
+        Color activeAccent = accentBarSupplier != null ? accentBarSupplier.get()
+                : (accentBarColor == null ? null
+                : (Theme.isDark() ? Theme.mapColor(accentBarColor, Theme.Mode.LIGHT, Theme.Mode.DARK) : accentBarColor));
+        if (activeAccent != null) {
+            Shape oldClip = g2.getClip();
             g2.clip(shape);
-            g2.setColor(accentBarColor);
-            g2.fillRect(0, 0, getWidth(), 3);
+            // Soft luminous halo beneath the accent bar
+            g2.setPaint(new GradientPaint(0f, 0f,
+                    ThemePalette.withAlpha(activeAccent, Theme.isDark() ? 42 : 26),
+                    0f, 22f,
+                    ThemePalette.withAlpha(activeAccent, 0)));
+            g2.fillRect(0, 0, width, 22);
+            // Crisp glowing accent bar
+            g2.setPaint(new GradientPaint(0f, 0f, activeAccent,
+                    width, 0f, ThemePalette.blend(activeAccent, Theme.CHAMPAGNE, 0.35f)));
+            g2.fillRect(0, 0, width, 3);
             g2.setClip(oldClip);
         }
-        if (activeBorder != null) {
+
+        if (glass) {
+            boolean dark = Theme.isDark();
+            Color topEdge = dark ? new Color(255, 255, 255, 42) : Color.WHITE;
+            Color botEdge = activeBorder != null ? activeBorder : Theme.border();
+            g2.setPaint(new GradientPaint(0f, 0f, topEdge, 0f, height, botEdge));
+            g2.setStroke(new BasicStroke(1f));
+            g2.draw(shape);
+        } else if (activeBorder != null) {
             g2.setColor(activeBorder);
             g2.setStroke(new BasicStroke(1f));
             g2.draw(shape);
         }
+
         g2.dispose();
         super.paintComponent(g);
     }

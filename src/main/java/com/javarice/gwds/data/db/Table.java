@@ -29,6 +29,11 @@ final class Table {
     final String name;
     final String key;
     final List<Column> columns;
+    private final String selectSql;
+    private final String insertSql;
+    private final String updateSql;
+    private final String casUpdateSql;
+    private final String deleteSql;
 
     Table(String name, String key, Object... nameTypePairs) {
         this.name = name;
@@ -38,9 +43,35 @@ final class Table {
             cols.add(new Column((String) nameTypePairs[i], (Type) nameTypePairs[i + 1]));
         }
         this.columns = Collections.unmodifiableList(cols);
+        this.selectSql = buildSelectSql();
+        this.insertSql = buildInsertSql();
+        this.updateSql = buildUpdateSql();
+        this.casUpdateSql = buildCasUpdateSql();
+        this.deleteSql = "DELETE FROM " + q(name) + " WHERE " + q(key) + " = ?";
     }
 
     String selectSql() {
+        return selectSql;
+    }
+
+    String insertSql() {
+        return insertSql;
+    }
+
+    String updateSql() {
+        return updateSql;
+    }
+
+    /** Compare-and-swap UPDATE matching every column's last-seen snapshot value (NULL-safe). */
+    String casUpdateSql() {
+        return casUpdateSql;
+    }
+
+    String deleteSql() {
+        return deleteSql;
+    }
+
+    private String buildSelectSql() {
         StringJoiner cols = new StringJoiner(", ");
         cols.add(q(key));
         for (Column c : columns) {
@@ -49,7 +80,7 @@ final class Table {
         return "SELECT " + cols + " FROM " + q(name) + " ORDER BY " + q(key);
     }
 
-    String insertSql() {
+    private String buildInsertSql() {
         StringJoiner cols = new StringJoiner(", ");
         StringJoiner marks = new StringJoiner(", ");
         cols.add(q(key));
@@ -61,7 +92,7 @@ final class Table {
         return "INSERT INTO " + q(name) + " (" + cols + ") VALUES (" + marks + ")";
     }
 
-    String updateSql() {
+    private String buildUpdateSql() {
         StringJoiner set = new StringJoiner(", ");
         for (Column c : columns) {
             set.add(q(c.name()) + " = ?");
@@ -69,8 +100,16 @@ final class Table {
         return "UPDATE " + q(name) + " SET " + set + " WHERE " + q(key) + " = ?";
     }
 
-    String deleteSql() {
-        return "DELETE FROM " + q(name) + " WHERE " + q(key) + " = ?";
+    private String buildCasUpdateSql() {
+        StringJoiner set = new StringJoiner(", ");
+        StringJoiner where = new StringJoiner(" AND ");
+        where.add(q(key) + " = ?");
+        for (Column c : columns) {
+            String col = q(c.name());
+            set.add(col + " = ?");
+            where.add(col + " <=> ?");
+        }
+        return "UPDATE " + q(name) + " SET " + set + " WHERE " + where;
     }
 
     /** Reads the current row of {@code rs} (key first, as in selectSql). */

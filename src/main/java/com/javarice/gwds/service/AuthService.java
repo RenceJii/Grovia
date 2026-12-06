@@ -1,6 +1,7 @@
 package com.javarice.gwds.service;
 
 import com.javarice.gwds.data.DataStore;
+import com.javarice.gwds.model.Administrator;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.MembershipStatus;
 import com.javarice.gwds.model.MembershipTier;
@@ -8,14 +9,14 @@ import com.javarice.gwds.model.Rider;
 import com.javarice.gwds.model.RiderStatus;
 import com.javarice.gwds.model.Supplier;
 import com.javarice.gwds.model.User;
+import java.util.List;
 
 /**
  * Sign-in for all four roles: Administrator, Client (Customer), Supplier and Rider.
  * <p>
- * Every user who has credentials signs in through {@code User.login()} (the class diagram's login
- * method), which compares SHA-256 hashes. This sample project seeds one demo account per role,
- * shown openly on the sign-in screen. After {@link #MAX_ATTEMPTS} wrong passwords in a row the form stays
- * locked for 30 seconds.
+ * Every user who has credentials signs in through {@code User.login()}, which verifies
+ * salted PBKDF2-HMAC-SHA256 hashes (600,000 iterations). Failed attempts are rate-limited
+ * per username (5 attempts -> 30s lockout, persisted across restarts in database mode).
  */
 public class AuthService {
 
@@ -39,9 +40,10 @@ public class AuthService {
     private final CustomerService customers;
     private final SupplierService suppliers;
     private final RiderService riders;
-    private int failures;
-    private long lockedUntil;
-    private User signedIn;
+    private final RoleGuard guard = new RoleGuard();
+    private final java.util.Map<String, Integer> failuresByUser = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Long> lockUntilByUser = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile User signedIn;
 
     public AuthService(DataStore store, AdministratorService administrators) {
         this(store, administrators, new CustomerService(store), new SupplierService(store), new RiderService(store));
@@ -54,6 +56,11 @@ public class AuthService {
         this.customers = customers;
         this.suppliers = suppliers;
         this.riders = riders;
+        loadPersistedLockouts();
+    }
+
+    void configureGuard(java.util.function.Supplier<User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
     /**
@@ -64,13 +71,15 @@ public class AuthService {
      *                             the credentials are wrong, or the form is locked
      */
     public User signIn(String username, String password) throws ValidationException {
-        long now = System.currentTimeMillis();
-        if (now < lockedUntil) {
-            throw locked(lockedUntil - now);
-        }
         String user = username == null ? "" : username.trim();
         if (user.isEmpty()) {
             throw new ValidationException("Username is required.", USERNAME);
+        }
+        String key = user.toLowerCase();
+        long now = System.currentTimeMillis();
+        long lockedUntil = lockUntilByUser.getOrDefault(key, 0L);
+        if (now < lockedUntil) {
+            throw locked(lockedUntil - now);
         }
         if (password == null || password.isEmpty()) {
             throw new ValidationException("Password is required.", PASSWORD);
@@ -89,19 +98,89 @@ public class AuthService {
             found = candidate;
         }
         if (found == null) {
-            failures++;
-            if (failures >= MAX_ATTEMPTS) {
-                failures = 0;
-                lockedUntil = now + LOCK_MILLIS;
+            int fails = failuresByUser.getOrDefault(key, 0) + 1;
+            if (fails >= MAX_ATTEMPTS) {
+                failuresByUser.put(key, 0);
+                lockUntilByUser.put(key, now + LOCK_MILLIS);
+                savePersistedLockouts();
                 throw locked(LOCK_MILLIS);
             }
+            failuresByUser.put(key, fails);
+            savePersistedLockouts();
             // one message for both cases, so the form never reveals which usernames exist
             throw new ValidationException("Password is incorrect for that username. Check both and try again.", PASSWORD);
         }
-        failures = 0;
+        failuresByUser.remove(key);
+        lockUntilByUser.remove(key);
+        savePersistedLockouts();
         signedIn = found;
         administrators.actAs(found instanceof com.javarice.gwds.model.Administrator ? (com.javarice.gwds.model.Administrator) found : null);
         return found;
+    }
+
+    private java.nio.file.Path lockoutFile() {
+        return java.nio.file.Paths.get(System.getProperty("user.home"), ".grovia", "auth-lockout.properties");
+    }
+
+    /** Reloads persisted brute-force lockouts once database persistence has been attached. */
+    public void reloadPersistedLockouts() {
+        loadPersistedLockouts();
+    }
+
+    private void loadPersistedLockouts() {
+        if (!store.isPersistent()) {
+            return;
+        }
+        java.nio.file.Path f = lockoutFile();
+        if (!java.nio.file.Files.isRegularFile(f)) {
+            return;
+        }
+        java.util.Properties p = new java.util.Properties();
+        try (java.io.InputStream in = java.nio.file.Files.newInputStream(f)) {
+            p.load(in);
+            long now = System.currentTimeMillis();
+            for (String k : p.stringPropertyNames()) {
+                if (k.startsWith("fail.")) {
+                    String u = k.substring(5);
+                    failuresByUser.put(u, Integer.parseInt(p.getProperty(k, "0")));
+                } else if (k.startsWith("lock.")) {
+                    String u = k.substring(5);
+                    long until = Long.parseLong(p.getProperty(k, "0"));
+                    if (until > now) {
+                        lockUntilByUser.put(u, until);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // corrupted lockout cache resets cleanly
+        }
+    }
+
+    private void savePersistedLockouts() {
+        if (!store.isPersistent()) {
+            return;
+        }
+        java.nio.file.Path f = lockoutFile();
+        java.util.Properties p = new java.util.Properties();
+        long now = System.currentTimeMillis();
+        failuresByUser.forEach((u, cnt) -> {
+            if (cnt > 0) {
+                p.setProperty("fail." + u, String.valueOf(cnt));
+            }
+        });
+        lockUntilByUser.forEach((u, until) -> {
+            if (until > now) {
+                p.setProperty("lock." + u, String.valueOf(until));
+            }
+        });
+        try {
+            java.nio.file.Files.createDirectories(f.getParent());
+            try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(f)) {
+                p.store(out, "Grovia auth rate-limit state");
+            }
+        } catch (Exception ignored) {
+            // do not block auth on non-writable home dir
+        }
     }
 
     /** Lock message with the seconds still to wait, rounded up. */
@@ -135,7 +214,7 @@ public class AuthService {
                 draft.setMembershipStatus(MembershipStatus.NONE);
             }
             prepareCredentials(draft, username, password);
-            return customers.create(draft);
+            return customers.createForSignup(draft);
         });
     }
 
@@ -157,7 +236,7 @@ public class AuthService {
             }
             draft.setVerified(false);
             prepareCredentials(draft, username, password);
-            return suppliers.create(draft);
+            return suppliers.createForSignup(draft);
         });
     }
 
@@ -169,7 +248,38 @@ public class AuthService {
             draft.setPlateNumber(Validators.requireText(draft.getPlateNumber(), "Plate number", 30));
             draft.setStatus(RiderStatus.ACTIVE);
             prepareCredentials(draft, username, password);
-            return riders.create(draft);
+            return riders.createForSignup(draft);
+        });
+    }
+
+    // ---------------------------------------------------------------- account oversight (administrator)
+
+    /** Every account on the platform, for the administrator's Users page. */
+    public List<User> allAccounts() {
+        return store.allUsers();
+    }
+
+    /**
+     * An administrator sets a new temporary password for an account; passwords are stored only as
+     * hashes, so they can be replaced but never shown. Only a Super Admin may reset an administrator.
+     */
+    public void resetPassword(User admin, int userId, String newPassword) throws ValidationException {
+        Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can reset passwords.");
+            guard.requireSelf(admin, "Sign in as that administrator to reset passwords.");
+            Validators.require(admin instanceof Administrator, "Only administrators can reset passwords.");
+            User target = store.findUserById(userId);
+            Validators.require(target != null, "That account no longer exists.");
+            Validators.require(!target.getUsername().isEmpty(), target.getFullName() + " has no login to reset.");
+            Validators.require(!(target instanceof Administrator)
+                    || Administrator.SUPER_ADMIN.equals(((Administrator) admin).getAdminLevel()),
+                    "Only a Super Admin can reset an administrator's password.");
+            Validators.requireStrongPassword(newPassword, target.getUsername(), PASSWORD);
+            target.setCredentials(target.getUsername(), newPassword);
+            failuresByUser.remove(target.getUsername().toLowerCase());
+            lockUntilByUser.remove(target.getUsername().toLowerCase());
+            savePersistedLockouts();
+            return null;
         });
     }
 
@@ -186,9 +296,7 @@ public class AuthService {
                 throw new ValidationException("Username \"" + uname + "\" is already taken.", USERNAME);
             }
         }
-        if (password == null || password.length() < 6) {
-            throw new ValidationException("Password must be at least 6 characters.", PASSWORD);
-        }
+        Validators.requireStrongPassword(password, uname, PASSWORD);
         user.setGmailAddress(Validators.optionalGmail(user.getGmailAddress()));
         user.setCredentials(uname, password);
     }

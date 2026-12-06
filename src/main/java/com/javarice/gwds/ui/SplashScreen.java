@@ -32,6 +32,8 @@ public class SplashScreen extends JWindow {
     private float progress;
     private String status;
     private final Timer timer;
+    private Timer closeTimer;
+    private boolean disposed;
 
     public SplashScreen() {
         setSize(W, H);
@@ -67,19 +69,30 @@ public class SplashScreen extends JWindow {
 
     /** Completes the bar, then closes the window. */
     public void finish(Runnable after) {
+        if (disposed) {
+            return;
+        }
         progress = 1f;
-        Timer close = new Timer(220, e -> {
-            timer.stop();
+        timer.stop();
+        repaint();
+        closeTimer = new Timer(220, e -> {
+            if (disposed) {
+                return;
+            }
             dispose();
             after.run();
         });
-        close.setRepeats(false);
-        close.start();
+        closeTimer.setRepeats(false);
+        closeTimer.start();
     }
 
     @Override
     public void dispose() {
+        disposed = true;
         timer.stop();
+        if (closeTimer != null) {
+            closeTimer.stop();
+        }
         super.dispose();
     }
 

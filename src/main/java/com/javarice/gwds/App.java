@@ -107,12 +107,13 @@ public final class App {
 
     /** Sign-in window; a successful sign-in opens that role's console, and Sign out comes back here. */
     static void showLogin(Services services) {
+        services.enableStrictSession();
         new com.javarice.gwds.ui.LoginFrame(services, user -> {
             ConsoleFrame frame = consoleFor(services, user);
             frame.setOnSignOut(() -> {
                 services.auth.signOut();
                 frame.dispose();
-                showLogin(services);
+                com.javarice.gwds.ui.common.UiAsync.syncAndRefresh(services, () -> showLogin(services));
             });
             frame.setVisible(true);
         }).setVisible(true);

@@ -12,13 +12,26 @@ import java.util.Optional;
 public class SupplierService implements CrudService<Supplier, Supplier> {
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public SupplierService(DataStore store) {
         this.store = store;
     }
 
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
+    }
+
     @Override
     public Supplier create(Supplier draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can register supplier profiles directly.");
+            validate(draft, -1);
+            return store.suppliers().insert(draft);
+        });
+    }
+
+    Supplier createForSignup(Supplier draft) throws ValidationException {
         return Tx.run(store, () -> {
             validate(draft, -1);
             return store.suppliers().insert(draft);
@@ -38,6 +51,7 @@ public class SupplierService implements CrudService<Supplier, Supplier> {
     @Override
     public Supplier update(int id, Supplier draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can edit supplier profiles.");
             Supplier s = require(id);
             validate(draft, id);
             s.setCompanyName(draft.getCompanyName());
@@ -61,6 +75,7 @@ public class SupplierService implements CrudService<Supplier, Supplier> {
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can remove supplier profiles.");
             Supplier s = require(id);
             int products = productCount(s);
             Validators.require(products == 0, s.getCompanyName() + " still supplies " + products
@@ -75,6 +90,8 @@ public class SupplierService implements CrudService<Supplier, Supplier> {
 
     public Supplier verify(int id, Administrator admin) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can verify suppliers.");
+            guard.requireSelf(admin, "Sign in as that administrator to verify suppliers.");
             Supplier s = require(id);
             Validators.require(!s.isVerified(), s.getCompanyName() + " is already verified.");
             Validators.require(admin != null, "An administrator account is required to verify suppliers.");

@@ -155,7 +155,7 @@ public class OrderForm extends FormPanel {
         qty.setName("Quantity");
         qty.setPreferredSize(new Dimension(80, 38));
         unitLabel.setFont(Theme.font(Font.PLAIN, 12));
-        unitLabel.setForeground(Theme.MUTED);
+        unitLabel.setForeground(Theme.muted());
         addLine = new AppButton("Add to Cart", AppButton.Variant.PRIMARY);
         addLine.setName("order.addLine");
         removeLine = new AppButton("Remove Selected", AppButton.Variant.DANGER);
@@ -179,12 +179,13 @@ public class OrderForm extends FormPanel {
         picker.add(addLine, gc);
         addFull(picker);
         pickInfo.setFont(Theme.font(Font.PLAIN, 12));
-        pickInfo.setForeground(Theme.MUTED);
+        pickInfo.setForeground(Theme.muted());
         pickInfo.setName("order.pickInfo");
         addFull(pickInfo);
 
         cartModel = new RecordTableModel<>(List.of(
-                Column.<OrderItem>text("Product", 150, i -> i.getProduct().getName()),
+                Column.<OrderItem>withIcon("Product", 175, i -> i.getProduct().getName(),
+                        i -> com.javarice.gwds.ui.components.ProductImages.thumb(i.getProduct().getName(), 24)),
                 Column.<OrderItem>of("Qty", Column.Kind.INTEGER, 50, OrderItem::getQuantity),
                 Column.<OrderItem>text("Unit", 115, i -> i.getProduct().getUnit()),
                 Column.<OrderItem>of("Unit Price", Column.Kind.CURRENCY, 90, OrderItem::getAppliedUnitPrice),
@@ -195,7 +196,7 @@ public class OrderForm extends FormPanel {
         cartTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         cartTable.setToolTipText("Select a line to change its quantity; Delete removes it.");
         TableStyler.apply(cartTable, cartModel.getColumns());
-        cartTable.setRowHeight(30);
+        cartTable.setRowHeight(32);
         JScrollPane cartScroll = new JScrollPane(cartTable);
         cartScroll.setPreferredSize(new Dimension(600, 150));
         cartScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
@@ -322,7 +323,7 @@ public class OrderForm extends FormPanel {
         recalc();
         if (locked) {
             setCartMessage("Items are locked because this order is " + existing.getStatus()
-                    + ". You can still change its status and notes.", Theme.MUTED);
+                    + ". You can still change its status and notes.", Theme.muted());
         }
     }
 
@@ -369,7 +370,7 @@ public class OrderForm extends FormPanel {
         }
         filtering = false;
         if (model.getSize() == 0) {
-            pickInfo.setForeground(Theme.DANGER);
+            pickInfo.setForeground(Theme.dangerText());
             pickInfo.setText("No product matches \"" + search.getText().trim() + "\". Try fewer letters or the supplier's name.");
             unitLabel.setText(" ");
             addLine.setText("Add to Cart");
@@ -392,7 +393,7 @@ public class OrderForm extends FormPanel {
             unitLabel.setText(" ");
             addLine.setText("Add to Cart");
             if (productPick.getItemCount() > 0) {
-                pickInfo.setForeground(Theme.MUTED);
+                pickInfo.setForeground(Theme.muted());
                 pickInfo.setText(productPick.getItemCount() + " products available. Type above to narrow the list.");
             }
             return;
@@ -411,14 +412,15 @@ public class OrderForm extends FormPanel {
             s.append("  ·  for ").append(q).append(": ").append(Format.peso(line.getLineTotal()));
         }
         if (!p.isWholesaleApplicable(priced)) {
+            double wsPrice = services.orders.priceLine(p, p.getWholesaleMinQty(), selectedCustomer()).getAppliedUnitPrice();
             s.append("  ·  wholesale from ").append(p.getWholesaleMinQty()).append(" (")
-                    .append(Format.peso(p.calculateUnitPrice(p.getWholesaleMinQty(), memberSelected()))).append(")");
+                    .append(Format.peso(wsPrice)).append(")");
         }
         s.append("  ·  ").append(available == 0 ? "out of stock" : available + " in stock");
         if (inCart) {
             s.append("  ·  ").append(cart.get(p)).append(" in cart");
         }
-        pickInfo.setForeground(available == 0 || q > available ? Theme.DANGER : Theme.MUTED);
+        pickInfo.setForeground(available == 0 || q > available ? Theme.dangerText() : Theme.muted());
         pickInfo.setText(s.toString());
     }
 
@@ -449,7 +451,7 @@ public class OrderForm extends FormPanel {
         private String name = "";
         private String supplier = "";
         private String facts = "";
-        private Color factsColor = Theme.MUTED;
+        private Color factsColor = Theme.muted();
 
         ProductRenderer() {
             setOpaque(true);
@@ -462,20 +464,22 @@ public class OrderForm extends FormPanel {
                                                       boolean selected, boolean focus) {
             if (p == null) {
                 single.setText(productPick.getItemCount() == 0 ? "No matching product" : "Select a product");
-                single.setForeground(Theme.MUTED);
+                single.setForeground(Theme.muted());
                 return single;
             }
             if (index < 0) { // the closed box: one short line
                 single.setText(p.getName() + "  ·  " + p.getUnit());
-                single.setForeground(Theme.TEXT);
+                single.setForeground(Theme.text());
                 return single;
             }
-            boolean member = memberSelected();
+            Customer c = selectedCustomer();
             int available = p.getStockQuantity() + originallyCommitted.getOrDefault(p, 0);
+            double onePrice = services.orders.priceLine(p, 1, c).getAppliedUnitPrice();
+            double wsPrice = services.orders.priceLine(p, p.getWholesaleMinQty(), c).getAppliedUnitPrice();
             name = p.getName();
             supplier = p.getSupplier().getCompanyName();
-            facts = p.getUnit() + "  ·  " + Format.peso(p.calculateUnitPrice(1, member))
-                    + "  ·  wholesale " + Format.peso(p.calculateUnitPrice(p.getWholesaleMinQty(), member))
+            facts = p.getUnit() + "  ·  " + Format.peso(onePrice)
+                    + "  ·  wholesale " + Format.peso(wsPrice)
                     + " from " + p.getWholesaleMinQty() + "  ·  "
                     + (available == 0 ? "OUT OF STOCK" : available + " in stock");
             factsColor = available == 0 ? Theme.dangerText() : p.isLowStock() ? Theme.warningText() : Theme.muted();
@@ -538,14 +542,14 @@ public class OrderForm extends FormPanel {
     private static JLabel keyLabel(String s) {
         JLabel l = new JLabel(s);
         l.setFont(Theme.font(Font.PLAIN, 13));
-        l.setForeground(Theme.MUTED);
+        l.setForeground(Theme.muted());
         return l;
     }
 
     private static JLabel valueLabel() {
         JLabel l = new JLabel("", SwingConstants.RIGHT);
         l.setFont(Theme.font(Font.BOLD, 13));
-        l.setForeground(Theme.TEXT);
+        l.setForeground(Theme.text());
         return l;
     }
 
@@ -567,37 +571,37 @@ public class OrderForm extends FormPanel {
         }
         Product p = (Product) productPick.getSelectedItem();
         if (p == null) {
-            setCartMessage("Select a product to add.", Theme.DANGER);
+            setCartMessage("Select a product to add.", Theme.dangerText());
             return;
         }
         int q = parsedQuantity();
         if (q < 0) {
-            setCartMessage("Quantity must be a whole number.", Theme.DANGER);
+            setCartMessage("Quantity must be a whole number.", Theme.dangerText());
             return;
         }
         boolean update = cart.containsKey(p);
         if (q == 0 && update) {
             cart.remove(p);
-            setCartMessage("Removed " + p.getName() + " from the cart.", Theme.MUTED);
+            setCartMessage("Removed " + p.getName() + " from the cart.", Theme.muted());
             resetPicker();
             return;
         }
         if (q <= 0) {
-            setCartMessage("Quantity must be at least 1.", Theme.DANGER);
+            setCartMessage("Quantity must be at least 1.", Theme.dangerText());
             return;
         }
         int available = p.getStockQuantity() + originallyCommitted.getOrDefault(p, 0);
         if (q > available) {
             setCartMessage(available == 0 ? p.getName() + " is out of stock."
                     : "Insufficient stock: only " + available + " " + p.getUnit() + " of " + p.getName() + " available.",
-                    Theme.DANGER);
+                    Theme.dangerText());
             return;
         }
         cart.put(p, q);
         String tier = p.isWholesaleApplicable(q) ? "wholesale price applied"
                 : "add " + (p.getWholesaleMinQty() - q) + " more for wholesale price";
         setCartMessage((update ? "Changed " + p.getName() + " to " + q + " " + p.getUnit()
-                : "Added " + q + " × " + p.getName()) + " (" + tier + ").", Theme.SUCCESS);
+                : "Added " + q + " × " + p.getName()) + " (" + tier + ").", Theme.successText());
         resetPicker();
     }
 
@@ -628,7 +632,7 @@ public class OrderForm extends FormPanel {
         productPick.setSelectedItem(p);
         qty.setText(String.valueOf(cart.getOrDefault(p, 0)));
         updatePickInfo();
-        setCartMessage("Enter the new quantity for " + p.getName() + " and press Update Quantity (0 removes it).", Theme.MUTED);
+        setCartMessage("Enter the new quantity for " + p.getName() + " and press Update Quantity (0 removes it).", Theme.muted());
     }
 
     private void removeFromCart() {
@@ -637,12 +641,12 @@ public class OrderForm extends FormPanel {
         }
         int row = cartTable.getSelectedRow();
         if (row < 0) {
-            setCartMessage("Select an item in the cart to remove.", Theme.DANGER);
+            setCartMessage("Select an item in the cart to remove.", Theme.dangerText());
             return;
         }
         OrderItem item = cartModel.getRow(cartTable.convertRowIndexToModel(row));
         cart.remove(item.getProduct());
-        setCartMessage("Removed " + item.getProduct().getName() + " from the cart.", Theme.MUTED);
+        setCartMessage("Removed " + item.getProduct().getName() + " from the cart.", Theme.muted());
         resetPicker();
     }
 
@@ -673,10 +677,10 @@ public class OrderForm extends FormPanel {
         updatePickInfo();
         if (changes.isEmpty()) {
             setCartMessage("Copied every line of " + earlier.getCode() + " at today's prices. Change any quantity before placing.",
-                    Theme.SUCCESS);
+                    Theme.successText());
         } else {
             setCartMessage("Copied " + earlier.getCode() + " at today's prices. Check: " + String.join("; ", changes) + ".",
-                    Theme.WARNING);
+                    Theme.warningText());
         }
     }
 
@@ -709,30 +713,30 @@ public class OrderForm extends FormPanel {
         double fee = 0;
         if (fulfillment.getSelectedItem() == FulfillmentType.PICKUP) {
             deliveryValue.setText(Format.peso(0));
-            deliveryNote.setForeground(Theme.MUTED);
+            deliveryNote.setForeground(Theme.muted());
             deliveryNote.setText("Store pickup at the Grovia hub — no delivery fee.");
         } else {
             ServiceArea a = (ServiceArea) area.getSelectedItem();
             if (a == null) {
                 deliveryValue.setText("—");
-                deliveryNote.setForeground(Theme.MUTED);
+                deliveryNote.setForeground(Theme.muted());
                 deliveryNote.setText("Select the delivery barangay to compute the distance-based fee.");
             } else if (existing != null && existing.getDelivery() != null && unchangedFromExisting()
                     && existing.getDelivery().getServiceArea() == a) {
                 fee = existing.getDelivery().getDeliveryFee();
                 deliveryValue.setText(Format.peso(fee));
-                deliveryNote.setForeground(Theme.MUTED);
+                deliveryNote.setForeground(Theme.muted());
                 deliveryNote.setText("Recorded fee for " + a.getBarangay() + " (" + Format.km(a.getDistanceKm()) + ").");
             } else {
                 DeliveryQuote q = services.deliveries.quote(a, c);
                 if (!q.isWithinServiceArea()) {
                     deliveryValue.setText("Not available");
-                    deliveryNote.setForeground(Theme.DANGER);
+                    deliveryNote.setForeground(Theme.dangerText());
                     deliveryNote.setText("Outside the service area: " + q.getMessage() + " Choose another barangay or store pickup.");
                 } else {
                     fee = q.getFee();
                     deliveryValue.setText(Format.peso(fee));
-                    deliveryNote.setForeground(Theme.MUTED);
+                    deliveryNote.setForeground(Theme.muted());
                     deliveryNote.setText(a.getBarangay() + ": " + q.getMessage() + ", fee " + Format.peso(q.getFeeBeforeDiscount())
                             + (q.getDiscountAmount() > 0 ? ", member discount -" + Format.peso(q.getDiscountAmount()) : ""));
                 }

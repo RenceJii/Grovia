@@ -65,10 +65,18 @@ final class Startup {
             progress.accept(fresh ? "Creating the sample data…" : "Loading your data…");
             persistence.load(store);
             store.attach(persistence);
+            services.attachDatabase(db);
+            services.auth.reloadPersistedLockouts();
             if (fresh) {
                 services.seedSampleData();
             } else {
                 persistence.commit(store); // writes defaults the database lacks, if any
+            }
+            if (config.autoStart && config.autoStartApache) {
+                MySqlServer.startApacheIfInstalled(config);
+            }
+            if (config.openPhpMyAdminOnStart) {
+                MySqlServer.openPhpMyAdmin(config);
             }
             Runtime.getRuntime().addShutdownHook(new Thread(persistence::close, "grovia-db-close"));
             return services;

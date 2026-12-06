@@ -34,8 +34,13 @@ public class Card extends RoundedPanel {
     }
 
     @Override
+    protected boolean glassEffect() {
+        return true;
+    }
+
+    @Override
     protected Color currentFill() {
-        return customFill != null ? customFill : Theme.surface();
+        return customFill;
     }
 
     @Override

@@ -22,6 +22,11 @@ public class ModernPasswordField extends JPasswordField implements Theme.Themed 
     private boolean shown;
     private String placeholder;
 
+    public ModernPasswordField(String placeholder) {
+        this();
+        setPlaceholder(placeholder);
+    }
+
     public ModernPasswordField() {
         setUI(new BasicPasswordFieldUI());
         ModernTextField.style(this);

@@ -22,7 +22,10 @@ public final class Services {
     public final SupplierExpenseService expenses;
     public final RiderService riders;
     public final ChatService chat;
+    public final ReportService reports;
     public final AuthService auth;
+    private volatile boolean strictSession;
+    private volatile com.javarice.gwds.data.db.Database database;
 
     public Services(DataStore store) {
         this.store = store;
@@ -38,11 +41,67 @@ public final class Services {
         this.expenses = new SupplierExpenseService(store);
         this.riders = new RiderService(store);
         this.chat = new ChatService(store);
+        this.reports = new ReportService(store);
         this.auth = new AuthService(store, administrators, customers, suppliers, riders);
-        this.products.setCurrentUserProvider(this.auth::signedIn);
-        this.restocks.setCurrentUserProvider(this.auth::signedIn);
-        this.orders.setCurrentUserProvider(this.auth::signedIn);
-        this.deliveries.setCurrentUserProvider(this.auth::signedIn);
+
+        java.util.function.Supplier<com.javarice.gwds.model.User> user = this.auth::signedIn;
+        java.util.function.BooleanSupplier strict = () -> this.strictSession;
+        this.areas.configureGuard(user, strict);
+        this.settings.configureGuard(user, strict);
+        this.customers.configureGuard(user, strict);
+        this.suppliers.configureGuard(user, strict);
+        this.administrators.configureGuard(user, strict);
+        this.products.configureGuard(user, strict);
+        this.deliveries.configureGuard(user, strict);
+        this.orders.configureGuard(user, strict);
+        this.restocks.configureGuard(user, strict);
+        this.expenses.configureGuard(user, strict);
+        this.riders.configureGuard(user, strict);
+        this.chat.configureGuard(user, strict);
+        this.reports.configureGuard(user, strict);
+        this.auth.configureGuard(user, strict);
+    }
+
+    /** Enforces an authenticated session for all domain mutations (enabled by the UI runtime). */
+    public void enableStrictSession() {
+        this.strictSession = true;
+    }
+
+    /** Runs startup seeding without strict-session enforcement even when enabled later. */
+    public void seedSampleData() throws ValidationException {
+        boolean wasStrict = this.strictSession;
+        this.strictSession = false;
+        try {
+            Tx.run(store, () -> {
+                SeedData.load(this);
+                return null;
+            });
+        } finally {
+            this.strictSession = wasStrict;
+        }
+    }
+
+    /** Refreshes the in-memory store from MySQL when backed by a database and idle. */
+    public boolean syncFromDatabase() {
+        return store.syncFromPersistence();
+    }
+
+    /** Phase 1 (off EDT): reads committed MySQL rows without mutating live domain objects. */
+    public Object fetchSyncSnapshot() {
+        return store.fetchPersistenceSnapshot();
+    }
+
+    /** Phase 2 (on EDT): applies a fetched snapshot into the store atomically. */
+    public boolean applySyncSnapshot(Object snapshot) {
+        return store.applyPersistenceSnapshot(snapshot);
+    }
+
+    public void attachDatabase(com.javarice.gwds.data.db.Database database) {
+        this.database = database;
+    }
+
+    public com.javarice.gwds.data.db.Database database() {
+        return database;
     }
 
     /** Empty data store (used by tests). */
@@ -55,14 +114,6 @@ public final class Services {
         Services s = empty();
         SeedData.load(s);
         return s;
-    }
-
-    /** Loads the sample records as one transaction: in database mode, all are saved or none. */
-    public void seedSampleData() throws ValidationException {
-        Tx.run(store, () -> {
-            SeedData.load(this);
-            return null;
-        });
     }
 
     /** True when changes are saved to MySQL; false in demo mode. */

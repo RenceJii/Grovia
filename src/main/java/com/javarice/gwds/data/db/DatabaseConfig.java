@@ -19,6 +19,7 @@ public final class DatabaseConfig {
 
     public static final String FILE_NAME = "database.properties";
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_]{1,64}");
+    private static final Pattern HOST = Pattern.compile("[A-Za-z0-9._:-]{1,253}");
     private static final Pattern SSL_MODES = Pattern.compile("DISABLED|PREFERRED|REQUIRED|VERIFY_CA|VERIFY_IDENTITY");
 
     public final String host;
@@ -27,12 +28,19 @@ public final class DatabaseConfig {
     public final String user;
     public final String password;
     public final String sslMode;
+    public final boolean allowPublicKeyRetrieval;
     public final Path xamppHome;
     public final boolean autoStart;
+    public final boolean autoStartApache;
+    public final int apachePort;
+    public final boolean openPhpMyAdminOnStart;
     public final int startTimeoutSeconds;
 
     private DatabaseConfig(Properties p) {
         host = text(p, "db.host", "localhost");
+        if (!HOST.matcher(host).matches()) {
+            throw new IllegalArgumentException("db.host contains invalid characters: " + host);
+        }
         port = number(p, "db.port", 3306, 1, 65_535);
         databaseName = text(p, "db.name", "grovia");
         if (!IDENTIFIER.matcher(databaseName).matches()) {
@@ -45,8 +53,13 @@ public final class DatabaseConfig {
         if (!SSL_MODES.matcher(sslMode).matches()) {
             throw new IllegalArgumentException("db.ssl.mode is not a Connector/J sslMode: " + sslMode);
         }
+        String defaultPkr = "DISABLED".equals(sslMode) ? "true" : "false";
+        allowPublicKeyRetrieval = Boolean.parseBoolean(text(p, "db.allow.public.key.retrieval", defaultPkr));
         xamppHome = Paths.get(text(p, "xampp.home", "C:/xampp"));
         autoStart = Boolean.parseBoolean(text(p, "mysql.autostart", "true"));
+        autoStartApache = Boolean.parseBoolean(text(p, "mysql.autostart.apache", "true"));
+        apachePort = number(p, "db.apache.port", 80, 1, 65_535);
+        openPhpMyAdminOnStart = Boolean.parseBoolean(text(p, "mysql.open.phpmyadmin.on.start", "false"));
         startTimeoutSeconds = number(p, "mysql.start.timeout.seconds", 30, 5, 300);
     }
 
@@ -90,8 +103,12 @@ public final class DatabaseConfig {
         p.setProperty("db.user", user);
         p.setProperty("db.password", password);
         p.setProperty("db.ssl.mode", sslMode);
+        p.setProperty("db.allow.public.key.retrieval", String.valueOf(allowPublicKeyRetrieval));
         p.setProperty("xampp.home", xamppHome.toString());
         p.setProperty("mysql.autostart", String.valueOf(autoStart));
+        p.setProperty("mysql.autostart.apache", String.valueOf(autoStartApache));
+        p.setProperty("db.apache.port", String.valueOf(apachePort));
+        p.setProperty("mysql.open.phpmyadmin.on.start", String.valueOf(openPhpMyAdminOnStart));
         p.setProperty("mysql.start.timeout.seconds", String.valueOf(startTimeoutSeconds));
         return p;
     }

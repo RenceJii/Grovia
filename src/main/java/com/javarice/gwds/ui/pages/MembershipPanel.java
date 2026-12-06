@@ -45,11 +45,11 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
     private final Customer client;
     private final StatusBadge statusBadge = new StatusBadge();
     private final StatusBadge tierBadge = new StatusBadge();
-    private final WrapText note = new WrapText("", Theme.font(Font.PLAIN, 13), Theme.MUTED, 760);
+    private final WrapText note = new WrapText("", Theme.font(Font.PLAIN, 13), Theme.muted(), 760);
     private final JComboBox<MembershipTier> tierCombo = Fields.combo(Arrays.asList(MembershipTier.values()));
     private final JTextArea documents = Fields.area("", 3);
     private final PrimaryButton apply = new PrimaryButton("Apply / Update Tier");
-    private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.DANGER, 760);
+    private final WrapText error = new WrapText("", Theme.font(Font.BOLD, 12), Theme.dangerText(), 760);
     private final Map<MembershipTier, Card> tierCards = new EnumMap<>(MembershipTier.class);
 
     public MembershipPanel(Services services, Customer client) {
@@ -61,12 +61,12 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
 
         JLabel title = new JLabel("Membership & Tiers");
         title.setFont(Theme.display(28));
-        title.setForeground(Theme.TEXT);
+        title.setForeground(Theme.text());
         JLabel desc = new JLabel("Approved members get product discounts and "
                 + Math.round(services.settings.get().getMemberDeliveryDiscountPercent())
                 + "% off delivery fees, plus Silver & Gold tier bonuses.");
         desc.setFont(Theme.font(Font.PLAIN, 13));
-        desc.setForeground(Theme.MUTED);
+        desc.setForeground(Theme.muted());
         JPanel head = new JPanel();
         head.setOpaque(false);
         head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
@@ -86,7 +86,7 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
 
         // ---- application / status card
         Card card = new Card(null, 22);
-        card.setAccentBar(Theme.BRAND);
+        card.setAccentBar(Theme.brand());
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -94,10 +94,10 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
         statusRow.setOpaque(false);
         JLabel s = new JLabel("Your status:");
         s.setFont(Theme.font(Font.BOLD, 14));
-        s.setForeground(Theme.TEXT);
+        s.setForeground(Theme.text());
         JLabel tl = new JLabel("   Tier:");
         tl.setFont(Theme.font(Font.BOLD, 14));
-        tl.setForeground(Theme.TEXT);
+        tl.setForeground(Theme.text());
         statusBadge.setName("membership.statusBadge");
         tierBadge.setName("membership.tierBadge");
         statusRow.add(s);
@@ -107,14 +107,14 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
 
         JLabel tierLabel = new JLabel("Select Membership Tier");
         tierLabel.setFont(Theme.font(Font.BOLD, 12));
-        tierLabel.setForeground(Theme.TEXT);
+        tierLabel.setForeground(Theme.text());
         tierCombo.setName("membership.tier");
         tierCombo.setMaximumSize(new Dimension(280, 38));
         tierCombo.addActionListener(e -> highlightSelectedTierCard());
 
         JLabel docsLabel = new JLabel("Supporting documents");
         docsLabel.setFont(Theme.font(Font.BOLD, 12));
-        docsLabel.setForeground(Theme.TEXT);
+        docsLabel.setForeground(Theme.text());
         docsLabel.setLabelFor(documents);
         documents.setName("membership.documents");
         documents.getAccessibleContext().setAccessibleName("Supporting documents");
@@ -125,7 +125,7 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
 
         JLabel hint = new JLabel("For example: barangay clearance, DTI permit number, proof of retail operation.");
         hint.setFont(Theme.font(Font.PLAIN, 11));
-        hint.setForeground(Theme.MUTED);
+        hint.setForeground(Theme.muted());
         apply.setName("membership.apply");
         apply.addActionListener(e -> onApply());
         error.setVisible(false);
@@ -176,10 +176,10 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
         c.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         JLabel name = new JLabel(t.toString() + " Tier");
         name.setFont(Theme.font(Font.BOLD, 16));
-        name.setForeground(Theme.TEXT);
+        name.setForeground(Theme.text());
         JLabel perks = new JLabel("<html><body style='width:220px'>" + t.getPerksSummary() + "</body></html>");
         perks.setFont(Theme.font(Font.PLAIN, 12));
-        perks.setForeground(Theme.MUTED);
+        perks.setForeground(Theme.muted());
         JLabel bonus = new JLabel("+" + Math.round(t.getExtraProductDiscountPercent()) + "% product  •  +"
                 + Math.round(t.getExtraDeliveryDiscountPercent()) + "% delivery");
         bonus.setFont(Theme.mono(Font.BOLD, 12));
@@ -218,22 +218,28 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
     @Override
     public void refreshTheme() {
         highlightSelectedTierCard();
+        note.setForeground(Theme.muted());
         error.setForeground(Theme.dangerText());
     }
 
     private void onApply() {
-        try {
-            MembershipTier chosen = (MembershipTier) tierCombo.getSelectedItem();
-            services.customers.applyForMembership(client, chosen, documents.getText());
-            error.setVisible(false);
-            refresh();
-            Toast.success(this, "Application for " + chosen + " tier sent. An administrator will review it.");
-        } catch (ValidationException ex) {
-            error.setText(ex.getMessage());
-            error.setVisible(true);
-            documents.requestFocusInWindow();
-            revalidate();
-        }
+        MembershipTier chosen = (MembershipTier) tierCombo.getSelectedItem();
+        String docs = documents.getText();
+        com.javarice.gwds.ui.common.UiAsync.run(this, services.savesToDatabase(),
+                () -> services.customers.applyForMembership(client, chosen, docs),
+                updated -> {
+                    error.setVisible(false);
+                    refresh();
+                    Toast.success(this, "Application for " + chosen + " tier sent. An administrator will review it.");
+                },
+                ex -> {
+                    error.setText(ex.getMessage());
+                    error.setVisible(true);
+                    documents.requestFocusInWindow();
+                    revalidate();
+                },
+                null,
+                apply);
     }
 
     @Override
@@ -255,8 +261,14 @@ public class MembershipPanel extends JPanel implements Refreshable, Theme.Themed
                     + "). Member and tier discounts apply automatically in the Shop. You may request a tier upgrade below.");
         } else if (st == MembershipStatus.PENDING) {
             apply.setText("Pending Review");
-            note.setText("Your application for " + tier + " tier is waiting for an administrator to review it. Documents sent: "
-                    + client.getMembershipDocuments());
+            if (client.isPendingUpgrade() && client.getPendingUpgradeTier() != null) {
+                note.setText("Your upgrade request to " + client.getPendingUpgradeTier()
+                        + " tier is waiting for administrator review. Your current " + tier
+                        + " member benefits remain active. Documents sent: " + client.getDisplayMembershipDocuments());
+            } else {
+                note.setText("Your application for " + tier + " tier is waiting for an administrator to review it. Documents sent: "
+                        + client.getDisplayMembershipDocuments());
+            }
         } else if (st == MembershipStatus.DENIED) {
             apply.setText("Re-apply for Membership");
             note.setText("Your last application was not approved. Select a tier and apply again with updated documents.");

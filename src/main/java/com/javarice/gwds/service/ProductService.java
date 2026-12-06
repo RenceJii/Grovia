@@ -18,25 +18,29 @@ import java.util.TreeSet;
 public class ProductService implements CrudService<Product, Product> {
 
     private final DataStore store;
-    private java.util.function.Supplier<User> currentUser = () -> null;
+    private final RoleGuard guard = new RoleGuard();
 
     public ProductService(DataStore store) {
         this.store = store;
     }
 
-    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
-        this.currentUser = provider == null ? () -> null : provider;
+    void configureGuard(java.util.function.Supplier<User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
-    private void requireNotAdmin() throws ValidationException {
-        Validators.require(!(currentUser.get() instanceof Administrator),
-                "Administrators cannot create, register, or manage products. Only Suppliers manage their catalog.");
+    private void requireSupplierAccess(Supplier owner) throws ValidationException {
+        if (guard.current() instanceof Administrator) {
+            throw new ValidationException("Administrators cannot create, register, or manage products. Only Suppliers manage their catalog.");
+        }
+        guard.requireSupplier(owner,
+                "Only Suppliers can create, update, or delete products.",
+                owner == null ? "You can only manage your own products." : "This product does not belong to your supplier account.");
     }
 
     @Override
     public Product create(Product draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(draft == null ? null : draft.getSupplier());
             validate(draft, -1);
             draft.getSupplier().addProduct(draft);
             return store.products().insert(draft);
@@ -46,7 +50,7 @@ public class ProductService implements CrudService<Product, Product> {
     /** Supplier role: creates and registers a new product listing owned by this supplier. */
     public Product supplierCreate(Supplier supplier, Product draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Validators.require(supplier != null && store.suppliers().exists(supplier.getId()),
                     "Sign in as a supplier to add products.");
             Validators.require(draft != null, "No product data was provided.");
@@ -72,6 +76,11 @@ public class ProductService implements CrudService<Product, Product> {
         return list;
     }
 
+    public boolean existsInOrderable(Product p) {
+        return p != null && store.products().exists(p.getId()) && p.isRegistered()
+                && p.getSupplier() != null && p.getSupplier().isVerified();
+    }
+
     public TreeSet<String> categories() {
         TreeSet<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Product p : findAll()) {
@@ -83,9 +92,11 @@ public class ProductService implements CrudService<Product, Product> {
     @Override
     public Product update(int id, Product draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
             Product p = require(id);
+            requireSupplierAccess(p.getSupplier());
             validate(draft, id);
+            Validators.require(guard.current() == null || draft.getSupplier() == p.getSupplier(),
+                    "A product cannot be reassigned to another supplier.");
             p.setName(draft.getName());
             p.setCategory(draft.getCategory());
             p.setUnit(draft.getUnit());
@@ -107,7 +118,7 @@ public class ProductService implements CrudService<Product, Product> {
      */
     public Product supplierUpdate(Supplier supplier, int id, Product draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Product p = require(id);
             Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             Validators.require(draft != null, "No product data was provided.");
@@ -122,7 +133,7 @@ public class ProductService implements CrudService<Product, Product> {
     public Product supplierUpdate(Supplier supplier, int id, int stock, double retail, double wholesale,
                                   String description) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Product p = require(id);
             Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             Product draft = new Product();
@@ -145,7 +156,7 @@ public class ProductService implements CrudService<Product, Product> {
     /** Supplier role: registers or deregisters one of this supplier's items. */
     public Product supplierSetRegistered(Supplier supplier, int id, boolean registered) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Product p = require(id);
             Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             p.setRegistered(registered);
@@ -156,7 +167,7 @@ public class ProductService implements CrudService<Product, Product> {
     /** Supplier role: deletes one of this supplier's items when it has no sales/restock history. */
     public void supplierDelete(Supplier supplier, int id) throws ValidationException {
         Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Product p = require(id);
             Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             delete(id);
@@ -175,7 +186,7 @@ public class ProductService implements CrudService<Product, Product> {
     public Product updatePricing(int id, double retail, double wholesale, int minQty, double memberDiscount,
                                  Supplier supplier) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Product p = require(id);
             Validators.require(supplier != null && p.getSupplier() == supplier, p.getName() + " is not one of your products.");
             double r = Validators.cents(retail);
@@ -193,8 +204,8 @@ public class ProductService implements CrudService<Product, Product> {
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
-            requireNotAdmin();
             Product p = require(id);
+            requireSupplierAccess(p.getSupplier());
             long orderUses = 0;
             for (Order o : store.orders().findAll()) {
                 for (OrderItem i : o.getItems()) {

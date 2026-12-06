@@ -10,9 +10,14 @@ import com.javarice.gwds.model.DeliverySettings;
 public class SettingsService {
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public SettingsService(DataStore store) {
         this.store = store;
+    }
+
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
     public DeliverySettings get() {
@@ -21,6 +26,7 @@ public class SettingsService {
 
     public DeliverySettings update(DeliverySettings draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can update delivery fee settings.");
             Validators.require(draft != null, "No settings were provided.");
             draft.setBaseFee(Validators.cents(draft.getBaseFee()));
             draft.setRatePerKm(Validators.cents(draft.getRatePerKm()));

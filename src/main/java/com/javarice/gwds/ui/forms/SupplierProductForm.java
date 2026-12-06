@@ -58,13 +58,14 @@ public class SupplierProductForm extends FormPanel {
 
         addSection("Inventory & Catalog Status");
         stock = addField("Stock Quantity", Fields.text(edit ? String.valueOf(existing.getStockQuantity()) : "0"), true, 1,
-                edit ? "Units on hand" : "Opening stock on hand");
+                edit ? "Direct edit (use Restocks tab to log purchase cost)" : "Opening stock on hand");
         reorder = addField("Reorder Level", Fields.text(edit ? String.valueOf(existing.getReorderLevel()) : "10"), true, 1,
                 "Shown as Low Stock at or below this level");
-        registered = new JCheckBox("Item is registered and visible in the Shop catalog");
-        registered.setOpaque(false);
-        registered.setSelected(!edit || existing.isRegistered());
-        addField("Registration", registered, false, 2, "Uncheck to deregister this item from client ordering.");
+        registered = Fields.checkBox("Item is registered and visible in the Shop catalog", !edit || existing.isRegistered());
+        String regHint = supplier != null && !supplier.isVerified()
+                ? "Your supplier account is awaiting Admin verification — items appear in Shop once verified."
+                : "Uncheck to deregister this item from client ordering.";
+        addField("Registration", registered, false, 2, regHint);
         description = Fields.area(edit ? existing.getDescription() : "", 2);
         addField("Description", Fields.scroll(description), false, 2, null);
     }

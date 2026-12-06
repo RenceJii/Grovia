@@ -121,10 +121,10 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
         JLabel title = new JLabel(self instanceof Administrator ? "Supplier Escalations & Messages" : "Messages & Support");
         title.setFont(Theme.display(28));
-        title.setForeground(Theme.TEXT);
+        title.setForeground(Theme.text());
         JLabel desc = new JLabel(headerSubtitle(self));
         desc.setFont(Theme.font(Font.PLAIN, 13));
-        desc.setForeground(Theme.MUTED);
+        desc.setForeground(Theme.muted());
         titles.add(title);
         titles.add(Box.createVerticalStrut(3));
         titles.add(desc);
@@ -132,7 +132,7 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
 
         // ---- left contacts card
         Card contactsCard = new Card(new BorderLayout(0, 12), 16);
-        contactsCard.setAccentBar(Theme.BRAND);
+        contactsCard.setAccentBar(Theme::brand);
         contactsCard.setPreferredSize(new Dimension(340, 500));
 
         JPanel contactsTop = new JPanel();
@@ -140,7 +140,7 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         contactsTop.setLayout(new BoxLayout(contactsTop, BoxLayout.Y_AXIS));
         JLabel contactsTitle = new JLabel("Direct Contacts");
         contactsTitle.setFont(Theme.font(Font.BOLD, 15));
-        contactsTitle.setForeground(Theme.TEXT);
+        contactsTitle.setForeground(Theme.text());
         contactsTitle.setAlignmentX(LEFT_ALIGNMENT);
         search.setName("chat.search");
         search.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
@@ -152,12 +152,12 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         roleFilter.setName("chat.roleFilter");
         roleFilter.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
         roleFilter.setAlignmentX(LEFT_ALIGNMENT);
-        roleFilter.setVisible(roleFilter.getItemCount() > 1);
+        roleFilter.setVisible(roleFilter.getItemCount() > 2);
 
         contactsTop.add(contactsTitle);
         contactsTop.add(Box.createVerticalStrut(10));
         contactsTop.add(search);
-        if (roleFilter.getItemCount() > 1) {
+        if (roleFilter.getItemCount() > 2) {
             contactsTop.add(Box.createVerticalStrut(8));
             contactsTop.add(roleFilter);
         }
@@ -191,9 +191,9 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         peerText.setLayout(new BoxLayout(peerText, BoxLayout.Y_AXIS));
         peerName.setName("chat.peerName");
         peerName.setFont(Theme.font(Font.BOLD, 16));
-        peerName.setForeground(Theme.TEXT);
+        peerName.setForeground(Theme.text());
         peerMeta.setFont(Theme.font(Font.PLAIN, 12));
-        peerMeta.setForeground(Theme.MUTED);
+        peerMeta.setForeground(Theme.muted());
         peerText.add(peerName);
         peerText.add(Box.createVerticalStrut(2));
         peerText.add(peerMeta);
@@ -205,7 +205,7 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         peerRoleBadge.setAlignmentX(RIGHT_ALIGNMENT);
         channelLabel.setName("chat.channelBadge");
         channelLabel.setFont(Theme.font(Font.BOLD, 11));
-        channelLabel.setForeground(Theme.BRAND);
+        channelLabel.setForeground(Theme.brand());
         channelLabel.setAlignmentX(RIGHT_ALIGNMENT);
         peerBadges.add(peerRoleBadge);
         peerBadges.add(Box.createVerticalStrut(4));
@@ -264,7 +264,11 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
 
         pollTimer = new Timer(4000, e -> {
             if (isShowing()) {
-                refresh();
+                com.javarice.gwds.ui.common.UiAsync.syncAndRefresh(services, () -> {
+                    if (isShowing()) {
+                        refresh();
+                    }
+                });
             }
         });
 
@@ -333,14 +337,22 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
             return;
         }
         selectedPeer = peer;
-        try {
-            services.chat.markConversationRead(self(), selectedPeer);
-        } catch (ValidationException ignored) {
-            // non-critical read marker failure
-        }
-        lastRenderedCount = -1;
-        rebuildContacts();
-        renderConversation(true);
+        com.javarice.gwds.ui.common.UiAsync.run(this, services.savesToDatabase(),
+                () -> {
+                    services.chat.markConversationRead(self(), selectedPeer);
+                    return null;
+                },
+                ignored -> {
+                    lastRenderedCount = -1;
+                    rebuildContacts();
+                    renderConversation(true);
+                },
+                ignored -> {
+                    lastRenderedCount = -1;
+                    rebuildContacts();
+                    renderConversation(true);
+                },
+                null);
     }
 
     private void sendMessage() {
@@ -354,16 +366,19 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
             input.requestFocusInWindow();
             return;
         }
-        try {
-            services.chat.send(self, selectedPeer, text);
-            input.setText("");
-            lastRenderedCount = -1;
-            rebuildContacts();
-            renderConversation(true);
-            input.requestFocusInWindow();
-        } catch (ValidationException ex) {
-            Toast.error(this, ex.getMessage());
-        }
+        User targetPeer = selectedPeer;
+        com.javarice.gwds.ui.common.UiAsync.run(this, services.savesToDatabase(),
+                () -> services.chat.send(self, targetPeer, text),
+                sent -> {
+                    input.setText("");
+                    lastRenderedCount = -1;
+                    rebuildContacts();
+                    renderConversation(true);
+                    input.requestFocusInWindow();
+                },
+                ex -> Toast.error(this, ex.getMessage()),
+                null,
+                sendButton, input);
     }
 
     @Override
@@ -383,19 +398,45 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         renderConversation(false);
     }
 
+    /** Opens a specific peer conversation and optionally prefills the message composer. */
+    public void openConversation(User peer, String prefillMessage) {
+        if (peer == null) {
+            return;
+        }
+        search.setText("");
+        if (roleFilter.getItemCount() > 0) {
+            roleFilter.setSelectedIndex(0);
+        }
+        selectContact(peer);
+        if (prefillMessage != null && !prefillMessage.isBlank()) {
+            input.setText(prefillMessage);
+            input.requestFocusInWindow();
+        }
+    }
+
     @Override
     public void refresh() {
         User self = self();
         List<User> all = services.chat.contactsFor(self);
-        if (selectedPeer == null || !ChatService.canContact(self, selectedPeer)) {
+        boolean peerValid = selectedPeer != null && ChatService.canContact(self, selectedPeer)
+                && all.stream().anyMatch(u -> u.getId() == selectedPeer.getId());
+        if (!peerValid) {
             selectedPeer = all.isEmpty() ? null : all.get(0);
         }
-        if (selectedPeer != null) {
-            try {
-                services.chat.markConversationRead(self, selectedPeer);
-            } catch (ValidationException ignored) {
-                // keep UI functional
-            }
+        User peerToRead = selectedPeer;
+        if (peerToRead != null && services.chat.unreadCount(self, peerToRead) > 0) {
+            com.javarice.gwds.ui.common.UiAsync.run(this, services.savesToDatabase(),
+                    () -> services.chat.markConversationRead(self, peerToRead),
+                    marked -> {
+                        if (marked != null && marked > 0) {
+                            rebuildContacts();
+                            if (SwingUtilities.getWindowAncestor(this) instanceof com.javarice.gwds.ui.ConsoleFrame cf) {
+                                cf.refreshBadges();
+                            }
+                        }
+                    },
+                    ignored -> { },
+                    ignored -> { });
         }
         rebuildContacts();
         renderConversation(false);
@@ -426,7 +467,7 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         if (filtered.isEmpty()) {
             JLabel none = new JLabel("No matching contacts.");
             none.setFont(Theme.font(Font.PLAIN, 13));
-            none.setForeground(Theme.MUTED);
+            none.setForeground(Theme.muted());
             none.setBorder(new EmptyBorder(20, 8, 20, 8));
             contactsList.add(none);
         } else {
@@ -449,9 +490,20 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
                 active ? Theme.ACCENT : Theme.border(),
                 Theme.ARC_CONTROL, 10);
         row.setName("chat.contact." + peer.getId());
+        row.setFocusable(true);
+        row.getAccessibleContext().setAccessibleName(ChatService.displayName(peer) + ", " + ChatService.roleLabel(peer));
         row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         row.setAlignmentX(LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
+        row.addKeyListener(new java.awt.event.KeyAdapter() {
+            @Override
+            public void keyPressed(java.awt.event.KeyEvent e) {
+                if (e.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER
+                        || e.getKeyCode() == java.awt.event.KeyEvent.VK_SPACE) {
+                    selectContact(peer);
+                }
+            }
+        });
 
         JComponent avatar = new AvatarDot(Logos.initials(ChatService.displayName(peer)), peer);
         JPanel mid = new JPanel();
@@ -545,11 +597,11 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
             empty.setBorder(new EmptyBorder(48, 24, 48, 24));
             JLabel t = new JLabel("Start a conversation with " + ChatService.displayName(selectedPeer));
             t.setFont(Theme.font(Font.BOLD, 15));
-            t.setForeground(Theme.TEXT);
+            t.setForeground(Theme.text());
             t.setAlignmentX(CENTER_ALIGNMENT);
             JLabel sub = new JLabel(ChatService.channelLabel(self, selectedPeer) + " • Messages are saved in Grovia.");
             sub.setFont(Theme.font(Font.PLAIN, 12));
-            sub.setForeground(Theme.MUTED);
+            sub.setForeground(Theme.muted());
             sub.setAlignmentX(CENTER_ALIGNMENT);
             empty.add(t);
             empty.add(Box.createVerticalStrut(4));

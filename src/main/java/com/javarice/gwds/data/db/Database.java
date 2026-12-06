@@ -29,6 +29,7 @@ public final class Database {
         {"1", "Create the Grovia schema", "V1__create_schema.sql"},
         {"2", "Role refactor and feature handoff extensions", "V2__role_refactor.sql"},
         {"3", "Role-scoped direct chat messages", "V3__chat_messages.sql"},
+        {"4", "Issue reports with administrator feedback", "V4__issue_reports.sql"},
     };
 
     private final DatabaseConfig config;
@@ -109,6 +110,13 @@ public final class Database {
                     current = version;
                 }
             }
+            // Keep existing rows aligned with the rule that successfully delivered orders go directly to COMPLETED.
+            try (Statement st = c.createStatement()) {
+                st.executeUpdate("UPDATE orders o LEFT JOIN deliveries d ON d.order_id = o.order_id "
+                        + "SET o.status = 'COMPLETED' "
+                        + "WHERE o.status = 'DELIVERED' "
+                        + "OR (d.status = 'DELIVERED' AND o.status <> 'CANCELLED' AND o.status <> 'COMPLETED')");
+            }
             return current;
         }
     }
@@ -147,13 +155,20 @@ public final class Database {
     }
 
     private Connection open(boolean withDatabase) throws SQLException {
-        String url = "jdbc:mysql://" + config.host + ":" + config.port + "/" + (withDatabase ? config.databaseName : "")
-                + "?characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci"
-                + "&sslMode=" + config.sslMode + "&allowPublicKeyRetrieval=true"
-                + "&connectTimeout=3000&socketTimeout=60000&tcpKeepAlive=true";
+        String url = "jdbc:mysql://" + config.host + ":" + config.port + "/" + (withDatabase ? config.databaseName : "");
+        java.util.Properties props = new java.util.Properties();
+        props.setProperty("user", config.user);
+        props.setProperty("password", config.password);
+        props.setProperty("characterEncoding", "UTF-8");
+        props.setProperty("connectionCollation", "utf8mb4_unicode_ci");
+        props.setProperty("sslMode", config.sslMode);
+        props.setProperty("allowPublicKeyRetrieval", String.valueOf(config.allowPublicKeyRetrieval));
+        props.setProperty("connectTimeout", "3000");
+        props.setProperty("socketTimeout", "60000");
+        props.setProperty("tcpKeepAlive", "true");
         Connection c;
         try {
-            c = DriverManager.getConnection(url, config.user, config.password);
+            c = DriverManager.getConnection(url, props);
         } catch (SQLException e) {
             if (e.getMessage() != null && e.getMessage().startsWith("No suitable driver")) {
                 throw new SQLException("The MySQL JDBC driver (mysql-connector-j) is not on the classpath. "
@@ -164,7 +179,11 @@ public final class Database {
         try (Statement st = c.createStatement()) {
             st.execute("SET SESSION sql_mode = '" + SQL_MODE + "'");
         } catch (SQLException e) {
-            c.close();
+            try {
+                c.close();
+            } catch (SQLException closeEx) {
+                e.addSuppressed(closeEx);
+            }
             throw e;
         }
         return c;

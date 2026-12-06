@@ -17,25 +17,40 @@ import java.util.Optional;
  */
 public class CustomerService implements CrudService<Customer, Customer> {
 
+    private static final String UPGRADE_PREFIX = Customer.UPGRADE_PREFIX;
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public CustomerService(DataStore store) {
         this.store = store;
     }
 
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
+    }
+
     @Override
     public Customer create(Customer draft) throws ValidationException {
         return Tx.run(store, () -> {
-            validate(draft, -1);
-            if (draft.getMembershipStatus() == null) {
-                draft.setMembershipStatus(MembershipStatus.NONE);
-            }
-            if (draft.getMembershipTier() == null) {
-                draft.setMembershipTier(MembershipTier.STANDARD);
-            }
-            draft.setRegisteredOn(LocalDate.now());
-            return store.customers().insert(draft);
+            guard.requireAdmin("Only administrators can register customer profiles directly.");
+            return insertCustomer(draft);
         });
+    }
+
+    Customer createForSignup(Customer draft) throws ValidationException {
+        return Tx.run(store, () -> insertCustomer(draft));
+    }
+
+    private Customer insertCustomer(Customer draft) throws ValidationException {
+        validate(draft, -1);
+        if (draft.getMembershipStatus() == null) {
+            draft.setMembershipStatus(MembershipStatus.NONE);
+        }
+        if (draft.getMembershipTier() == null) {
+            draft.setMembershipTier(MembershipTier.STANDARD);
+        }
+        draft.setRegisteredOn(LocalDate.now());
+        return store.customers().insert(draft);
     }
 
     @Override
@@ -51,6 +66,7 @@ public class CustomerService implements CrudService<Customer, Customer> {
     @Override
     public Customer update(int id, Customer draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can edit customer profiles.");
             Customer c = require(id);
             validate(draft, id);
             c.setFullName(draft.getFullName());
@@ -63,6 +79,9 @@ public class CustomerService implements CrudService<Customer, Customer> {
             c.setMembershipTier(draft.getMembershipTier());
             c.setMembershipDocuments(draft.getMembershipDocuments());
             if (draft.getMembershipStatus() != c.getMembershipStatus()) {
+                if (draft.getMembershipStatus() == MembershipStatus.APPROVED) {
+                    applyPendingUpgradeTier(c);
+                }
                 c.setMembershipStatus(draft.getMembershipStatus());
                 c.setMembershipReviewedBy(draft.getMembershipStatus() == MembershipStatus.APPROVED
                         || draft.getMembershipStatus() == MembershipStatus.DENIED ? "Edited by administrator" : "");
@@ -74,6 +93,7 @@ public class CustomerService implements CrudService<Customer, Customer> {
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can delete customer accounts.");
             Customer c = require(id);
             long orders = store.orders().findAll().stream().filter(o -> o.getCustomer() == c).count();
             Validators.require(orders == 0, c.getFullName() + " has " + orders
@@ -95,6 +115,8 @@ public class CustomerService implements CrudService<Customer, Customer> {
     /** Client: applies for membership or requests a tier upgrade for themselves. */
     public Customer applyForMembership(Customer self, MembershipTier desiredTier, String documents) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireCustomer(self, "Only client accounts can apply for membership.",
+                    "You can only apply for membership on your own account.");
             Validators.require(self != null && store.customers().exists(self.getId()), "Sign in as a client to apply for membership.");
             Validators.require(self.getMembershipStatus() != MembershipStatus.PENDING,
                     "Your application is already waiting for an administrator to review it.");
@@ -102,46 +124,79 @@ public class CustomerService implements CrudService<Customer, Customer> {
             if (self.isMember()) {
                 Validators.require(tier != self.getMembershipTier(),
                         self.getFullName() + " is already a member on the " + tier + " tier.");
-                String docs = Validators.requireText(documents, "Supporting documents", 200);
-                self.setMembershipTier(tier);
-                self.applyMembership(docs);
+                String docs = Validators.requireText(documents, "Supporting documents", 170);
+                // Keep approved tier intact until an administrator reviews the requested tier upgrade.
+                self.applyMembership(UPGRADE_PREFIX + tier.name() + "] " + docs);
                 return self;
             }
             self.setMembershipTier(tier);
-            return applyMembership(self.getId(), documents);
+            return applyMembershipInternal(self.getId(), documents);
         });
     }
 
     public Customer applyMembership(int id, String documents) throws ValidationException {
         return Tx.run(store, () -> {
             Customer c = require(id);
-            Validators.require(!c.isMember(), c.getFullName() + " is already a member.");
-            String docs = Validators.requireText(documents, "Supporting documents", 200);
-            c.applyMembership(docs);
-            return c;
+            if (guard.current() instanceof Customer) {
+                guard.requireCustomer(c, "Only client accounts can apply for membership.",
+                        "You can only apply for membership on your own account.");
+            } else if (guard.current() != null) {
+                guard.requireAdmin("Only clients or administrators can submit membership applications.");
+            } else {
+                Validators.require(!guard.isStrictSession(), "Sign in to submit a membership application.");
+            }
+            return applyMembershipInternal(id, documents);
         });
+    }
+
+    private Customer applyMembershipInternal(int id, String documents) throws ValidationException {
+        Customer c = require(id);
+        Validators.require(!c.isMember(), c.getFullName() + " is already a member.");
+        String docs = Validators.requireText(documents, "Supporting documents", 200);
+        c.applyMembership(docs);
+        return c;
     }
 
     public Customer approveMembership(int id, Administrator reviewer) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can approve memberships.");
+            guard.requireSelf(reviewer, "Sign in as that administrator to approve memberships.");
             Customer c = require(id);
             Validators.require(c.getMembershipStatus() == MembershipStatus.PENDING,
                     "Only applications that are Pending Verification can be approved.");
             Validators.require(!c.getMembershipDocuments().isBlank(),
                     "The application has no supporting documents and cannot be approved.");
             Validators.require(reviewer != null, "An administrator account is required to review memberships.");
+            applyPendingUpgradeTier(c);
             reviewer.approveMembership(c);
             return c;
         });
     }
 
+    private static void applyPendingUpgradeTier(Customer c) {
+        MembershipTier target = c.getPendingUpgradeTier();
+        if (target != null) {
+            c.setMembershipTier(target);
+            c.setMembershipDocuments(c.getDisplayMembershipDocuments());
+        }
+    }
+
     public Customer denyMembership(int id, Administrator reviewer) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can deny memberships.");
+            guard.requireSelf(reviewer, "Sign in as that administrator to deny memberships.");
             Customer c = require(id);
             Validators.require(c.getMembershipStatus() == MembershipStatus.PENDING,
                     "Only applications that are Pending Verification can be denied.");
             Validators.require(reviewer != null, "An administrator account is required to review memberships.");
-            reviewer.denyMembership(c);
+            if (c.isPendingUpgrade()) {
+                // Keep existing approved membership intact; only the requested tier upgrade was denied.
+                c.setMembershipDocuments(c.getDisplayMembershipDocuments());
+                c.setMembershipStatus(MembershipStatus.APPROVED);
+                c.setMembershipReviewedBy(reviewer.getFullName() + " (upgrade declined)");
+            } else {
+                reviewer.denyMembership(c);
+            }
             return c;
         });
     }
@@ -160,6 +215,8 @@ public class CustomerService implements CrudService<Customer, Customer> {
     /** Admin: records an official warning notice on a client flagged for consecutive cancellations. */
     public Customer sendWarningNotice(int customerId, Administrator admin, String message) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can send warning notices.");
+            guard.requireSelf(admin, "Sign in as that administrator to send warning notices.");
             Customer c = require(customerId);
             Validators.require(admin != null, "An administrator account is required to send warning notices.");
             String msg = Validators.requireText(message, "Warning notice", 300);

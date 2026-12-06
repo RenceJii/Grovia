@@ -16,7 +16,10 @@ public final class Format {
     }
 
     public static String peso(double amount) {
-        return String.format("₱%,.2f", amount);
+        if (Math.abs(amount) < 0.005) {
+            return "₱0.00";
+        }
+        return amount < 0 ? String.format("-₱%,.2f", -amount) : String.format("₱%,.2f", amount);
     }
 
     public static String date(LocalDate d) {

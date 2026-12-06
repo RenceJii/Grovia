@@ -12,6 +12,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
+import javax.accessibility.Accessible;
+import javax.accessibility.AccessibleContext;
 import javax.swing.JComponent;
 
 /**
@@ -19,7 +21,7 @@ import javax.swing.JComponent;
  * colour comes from {@link Theme#statusColor(String)}; the text is a darker shade so it stays
  * readable (over 4.5:1) on the tint. Also the cell renderer for status columns.
  */
-public class StatusBadge extends JComponent {
+public class StatusBadge extends JComponent implements Accessible {
 
     private String text = "";
     private Color color = Theme.NEUTRAL;
@@ -38,6 +40,7 @@ public class StatusBadge extends JComponent {
     public final void setText(String text) {
         this.text = text == null ? "" : text;
         this.color = Theme.statusColor(this.text);
+        getAccessibleContext().setAccessibleName(this.text);
         repaint();
     }
 
@@ -57,7 +60,19 @@ public class StatusBadge extends JComponent {
     }
 
     @Override
+    public AccessibleContext getAccessibleContext() {
+        if (accessibleContext == null) {
+            accessibleContext = new AccessibleJComponent() {
+            };
+        }
+        return accessibleContext;
+    }
+
+    @Override
     public Dimension getPreferredSize() {
+        if (text.isEmpty()) {
+            return new Dimension(0, 0);
+        }
         FontMetrics fm = getFontMetrics(getFont());
         return new Dimension(fm.stringWidth(text) + 30, fm.getHeight() + 8);
     }

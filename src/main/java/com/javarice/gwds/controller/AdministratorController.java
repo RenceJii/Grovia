@@ -35,7 +35,7 @@ public class AdministratorController extends ModuleController<Administrator> {
     @Override
     public List<Column<Administrator>> columns() {
         return List.of(
-                Column.of("ID", Column.Kind.INTEGER, 60, Administrator::getId),
+                Column.of("ID", Column.Kind.ID, 60, Administrator::getId),
                 Column.text("Full Name", 200, Administrator::getFullName),
                 Column.text("E-mail", 240, Administrator::getEmail),
                 Column.of("Admin Level", Column.Kind.STATUS, 160, Administrator::getAdminLevel));

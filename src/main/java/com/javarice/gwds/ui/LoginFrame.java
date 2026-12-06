@@ -58,9 +58,17 @@ public class LoginFrame extends JFrame {
         authPanel.add(form, "signin");
         authPanel.add(signUpForm, "signup");
 
-        JPanel rightTop = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0));
+        JPanel rightTop = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
         rightTop.setOpaque(false);
         rightTop.setBorder(new javax.swing.border.EmptyBorder(16, 20, 0, 20));
+        if (services.savesToDatabase() && services.database() != null) {
+            com.javarice.gwds.ui.components.AppButton mysqlLive =
+                    new com.javarice.gwds.ui.components.AppButton("MySQL Live", com.javarice.gwds.ui.components.AppButton.Variant.SECONDARY).compact();
+            mysqlLive.setName("login.mysqlLive");
+            mysqlLive.setToolTipText("Inspect live MySQL tables or open phpMyAdmin");
+            mysqlLive.addActionListener(e -> com.javarice.gwds.ui.components.LiveDatabaseDialog.open(this, services.database()));
+            rightTop.add(mysqlLive);
+        }
         ThemeToggleButton themeToggle = new ThemeToggleButton();
         themeToggle.setName("login.themeToggle");
         rightTop.add(themeToggle);
@@ -95,13 +103,18 @@ public class LoginFrame extends JFrame {
             form.clearError();
             authCards.show(authPanel, "signup");
             getRootPane().setDefaultButton(signUpForm.submitButton());
+            signUpForm.focusFirst();
         });
-        signUpForm.backButton().addActionListener(e -> {
+        Runnable returnToSignIn = () -> {
             signUpForm.clearError();
             authCards.show(authPanel, "signin");
             getRootPane().setDefaultButton(form.submitButton());
             form.focusFirst();
-        });
+        };
+        signUpForm.backButton().addActionListener(e -> returnToSignIn.run());
+        signUpForm.registerKeyboardAction(e -> returnToSignIn.run(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
         signUpForm.submitButton().addActionListener(e -> attemptSignUp());
         getRootPane().setDefaultButton(form.submitButton());
         FullScreen.install(this);
@@ -131,37 +144,61 @@ public class LoginFrame extends JFrame {
     }
 
     private void attempt() {
-        try {
-            User user = services.auth.signIn(form.username(), form.password());
-            form.clearError();
-            dispose();
-            onSignedIn.accept(user);
-        } catch (ValidationException ex) {
-            form.showError(ex.getMessage(), AuthService.USERNAME.equals(ex.getField()));
-            Toolkit.getDefaultToolkit().beep();
-        }
+        String u = form.username();
+        String p = form.password();
+        com.javarice.gwds.ui.common.UiAsync.run(this, services.savesToDatabase(),
+                () -> {
+                    if (services.savesToDatabase()) {
+                        services.syncFromDatabase();
+                    }
+                    return services.auth.signIn(u, p);
+                },
+                user -> {
+                    form.clearError();
+                    dispose();
+                    onSignedIn.accept(user);
+                },
+                ex -> {
+                    form.showError(ex.getMessage(), AuthService.USERNAME.equals(ex.getField()));
+                    Toolkit.getDefaultToolkit().beep();
+                },
+                null,
+                form.submitButton(), form.createAccountButton());
     }
 
     private void attemptSignUp() {
-        try {
-            String role = signUpForm.selectedRole();
-            String uname = signUpForm.username();
-            String pwd = signUpForm.password();
-            if (SignUpForm.ROLE_CLIENT.equals(role)) {
-                services.auth.registerClient(signUpForm.toClientDraft(), uname, pwd);
-            } else if (SignUpForm.ROLE_SUPPLIER.equals(role)) {
-                services.auth.registerSupplier(signUpForm.toSupplierDraft(), uname, pwd);
-            } else {
-                services.auth.registerRider(signUpForm.toRiderDraft(), uname, pwd);
-            }
-            User signedIn = services.auth.signIn(uname, pwd);
-            signUpForm.clearError();
-            dispose();
-            onSignedIn.accept(signedIn);
-        } catch (ValidationException ex) {
-            signUpForm.showError(ex.getMessage());
-            Toolkit.getDefaultToolkit().beep();
-        }
+        String role = signUpForm.selectedRole();
+        String uname = signUpForm.username();
+        String pwd = signUpForm.password();
+        com.javarice.gwds.model.Customer clientDraft = SignUpForm.ROLE_CLIENT.equals(role) ? signUpForm.toClientDraft() : null;
+        com.javarice.gwds.model.Supplier supplierDraft = SignUpForm.ROLE_SUPPLIER.equals(role) ? signUpForm.toSupplierDraft() : null;
+        com.javarice.gwds.model.Rider riderDraft = (!SignUpForm.ROLE_CLIENT.equals(role) && !SignUpForm.ROLE_SUPPLIER.equals(role))
+                ? signUpForm.toRiderDraft() : null;
+        com.javarice.gwds.ui.common.UiAsync.run(this, services.savesToDatabase(),
+                () -> {
+                    if (services.savesToDatabase()) {
+                        services.syncFromDatabase();
+                    }
+                    if (clientDraft != null) {
+                        services.auth.registerClient(clientDraft, uname, pwd);
+                    } else if (supplierDraft != null) {
+                        services.auth.registerSupplier(supplierDraft, uname, pwd);
+                    } else {
+                        services.auth.registerRider(riderDraft, uname, pwd);
+                    }
+                    return services.auth.signIn(uname, pwd);
+                },
+                signedIn -> {
+                    signUpForm.clearError();
+                    dispose();
+                    onSignedIn.accept(signedIn);
+                },
+                ex -> {
+                    signUpForm.showError(ex.getMessage());
+                    Toolkit.getDefaultToolkit().beep();
+                },
+                null,
+                signUpForm.submitButton(), signUpForm.backButton());
     }
 
     /** Text shown in the error line after a failed sign-in (used by the automated UI test). */

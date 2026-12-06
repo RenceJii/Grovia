@@ -19,12 +19,29 @@ public final class ExtraAction<T> {
     private final AppButton.Variant variant;
     private final Predicate<T> enabledFor;
     private final Performer<T> performer;
+    private final boolean backgroundWork;
 
     public ExtraAction(String label, AppButton.Variant variant, Predicate<T> enabledFor, Performer<T> performer) {
+        this(label, variant, enabledFor, performer, false);
+    }
+
+    private ExtraAction(String label, AppButton.Variant variant, Predicate<T> enabledFor,
+                        Performer<T> performer, boolean backgroundWork) {
         this.label = label;
         this.variant = variant;
         this.enabledFor = enabledFor;
         this.performer = performer;
+        this.backgroundWork = backgroundWork;
+    }
+
+    /** Creates an action with no modal prompts whose database write runs off the EDT via UiAsync. */
+    public static <T> ExtraAction<T> async(String label, AppButton.Variant variant, Predicate<T> enabledFor,
+                                           Performer<T> performer) {
+        return new ExtraAction<>(label, variant, enabledFor, performer, true);
+    }
+
+    public boolean runsInBackground() {
+        return backgroundWork;
     }
 
     public String label() {

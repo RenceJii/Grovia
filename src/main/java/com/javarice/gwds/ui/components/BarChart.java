@@ -33,7 +33,6 @@ public class BarChart extends JComponent {
     private Map<String, Double> data = new LinkedHashMap<>();
     private final List<Rectangle> hit = new ArrayList<>();
     private int hover = -1;
-    private static final java.awt.Color BAR_HOVER = Theme.BRAND;
 
     public BarChart(boolean horizontal, DoubleFunction<String> format) {
         this.horizontal = horizontal;
@@ -134,20 +133,31 @@ public class BarChart extends JComponent {
         int n = keys.size();
         double slot = (double) (right - left) / n;
         int barW = (int) Math.max(6, Math.min(44, slot * 0.56));
+        int maxLblW = 0;
+        for (String key : keys) {
+            maxLblW = Math.max(maxLblW, fm.stringWidth(key));
+        }
+        int labelStep = Math.max(1, (int) Math.ceil((maxLblW + 8.0) / Math.max(1.0, slot)));
         for (int i = 0; i < n; i++) {
             double v = data.get(keys.get(i));
             int h = (int) Math.round(plotH * v / niceMax);
             int x = (int) Math.round(left + slot * i + (slot - barW) / 2);
-            Color barColor = Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART;
-            Color hoverColor = Theme.isDark() ? Theme.CHAMPAGNE : Theme.BRAND;
-            g2.setColor(i == hover ? hoverColor : i == maxIndex ? Theme.ACCENT : barColor);
+            Color barTop = i == hover ? (Theme.isDark() ? Theme.CHAMPAGNE : Theme.brand())
+                    : i == maxIndex ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
+                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART);
+            Color barBot = i == hover ? (Theme.isDark() ? Theme.ACCENT_HOVER : Theme.MIDNIGHT)
+                    : i == maxIndex ? Theme.ACCENT_HOVER
+                    : com.javarice.gwds.ui.theme.ThemePalette.COBALT_SLATE;
             if (h > 0) {
+                g2.setPaint(new java.awt.GradientPaint(x, bottom - h, barTop, x, bottom, barBot));
                 g2.fill(roundedEnd(x, bottom - h, barW, h, true));
             }
             hit.add(new Rectangle((int) (left + slot * i), top, (int) slot, plotH + 4));
-            g2.setColor(Theme.muted());
-            String k = keys.get(i);
-            g2.drawString(k, (int) (left + slot * i + (slot - fm.stringWidth(k)) / 2), bottom + fm.getAscent() + 6);
+            if (i % labelStep == 0 || i == n - 1) {
+                g2.setColor(Theme.muted());
+                String k = keys.get(i);
+                g2.drawString(k, (int) (left + slot * i + (slot - fm.stringWidth(k)) / 2), bottom + fm.getAscent() + 6);
+            }
             if ((i == maxIndex || i == n - 1) && v > 0) {
                 g2.setColor(Theme.text());
                 g2.setFont(Theme.font(Font.BOLD, 11));
@@ -176,12 +186,16 @@ public class BarChart extends JComponent {
             int w = (int) Math.round((right - left) * v / niceMax);
             int y = (int) Math.round(top + slot * i + (slot - barH) / 2);
             g2.setColor(Theme.muted());
-            String k = keys.get(i);
-            g2.drawString(k, left - 10 - fm.stringWidth(k), y + barH / 2 + fm.getAscent() / 2 - 1);
-            Color barColor = Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART;
-            Color hoverColor = Theme.isDark() ? Theme.CHAMPAGNE : Theme.BRAND;
-            g2.setColor(i == hover ? hoverColor : i == maxIndex ? Theme.ACCENT : barColor);
+            String k = fitLabel(keys.get(i), fm, Math.max(30, left - 14));
+            g2.drawString(k, Math.max(4, left - 10 - fm.stringWidth(k)), y + barH / 2 + fm.getAscent() / 2 - 1);
+            Color barTop = i == hover ? (Theme.isDark() ? Theme.CHAMPAGNE : Theme.brand())
+                    : i == maxIndex ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
+                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART);
+            Color barBot = i == hover ? (Theme.isDark() ? Theme.ACCENT_HOVER : Theme.MIDNIGHT)
+                    : i == maxIndex ? Theme.ACCENT_HOVER
+                    : com.javarice.gwds.ui.theme.ThemePalette.COBALT_SLATE;
             if (w > 0) {
+                g2.setPaint(new java.awt.GradientPaint(left + 1, y, barBot, left + 1 + w, y, barTop));
                 g2.fill(roundedEnd(left + 1, y, w, barH, false));
             }
             hit.add(new Rectangle(0, (int) (top + slot * i), getWidth(), (int) slot));
@@ -190,6 +204,18 @@ public class BarChart extends JComponent {
             g2.drawString(shortMoney(v), left + w + 8, y + barH / 2 + fm.getAscent() / 2 - 1);
             g2.setFont(Theme.font(Font.PLAIN, 11));
         }
+    }
+
+    private static String fitLabel(String text, FontMetrics fm, int maxWidth) {
+        if (text == null || fm.stringWidth(text) <= maxWidth) {
+            return text == null ? "" : text;
+        }
+        String ellipsis = "…";
+        int end = text.length();
+        while (end > 1 && fm.stringWidth(text.substring(0, end) + ellipsis) > maxWidth) {
+            end--;
+        }
+        return text.substring(0, end) + ellipsis;
     }
 
     /** Bar with a 4px rounded data end and a square end on the baseline. */

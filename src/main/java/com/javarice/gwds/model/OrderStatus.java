@@ -20,6 +20,11 @@ public enum OrderStatus {
         return this == PENDING || this == PREPARING;
     }
 
+    /** Delivered, Completed and Cancelled orders need no more work and go to Order History. */
+    public boolean isFinished() {
+        return this == DELIVERED || this == COMPLETED || this == CANCELLED;
+    }
+
     @Override
     public String toString() {
         return label;

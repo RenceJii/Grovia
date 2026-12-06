@@ -13,7 +13,7 @@ public abstract class User implements Identifiable {
     private String gmailAddress = "";
     /** Sign-in name; empty when this user has no login. */
     private String username = "";
-    /** SHA-256 of the password; the password itself is never stored. */
+    /** PBKDF2-HMAC-SHA256 hash of the password; the plaintext password is never stored. */
     private String passwordHash = "";
 
     protected User() {

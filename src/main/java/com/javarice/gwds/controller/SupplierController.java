@@ -95,7 +95,9 @@ public class SupplierController extends ModuleController<Supplier> {
                 .field("Products offered", s.getProductsOffered())
                 .field("Products listed in Grovia", String.valueOf(services.suppliers.productCount(s)))
                 .field("Service area", s.getServiceArea())
-                .section("Contact")
+                .section("Compliance & Contact")
+                .field("Business permit / TIN", s.getBusinessPermitTin())
+                .field("Warehouse address", s.getWarehouseAddress())
                 .field("Contact number", s.getContactNumber())
                 .field("Alternate number", s.getAlternateNumber())
                 .field("Contact person", s.getFullName())
@@ -124,7 +126,7 @@ public class SupplierController extends ModuleController<Supplier> {
 
     @Override
     public List<ExtraAction<Supplier>> extraActions() {
-        return List.of(new ExtraAction<>("Verify Supplier", AppButton.Variant.PRIMARY, s -> !s.isVerified(), (owner, s) -> {
+        return List.of(ExtraAction.async("Verify Supplier", AppButton.Variant.PRIMARY, s -> !s.isVerified(), (owner, s) -> {
             services.suppliers.verify(s.getId(), services.administrators.currentAdministrator());
             return s.getCompanyName() + " is now a verified supplier.";
         }));

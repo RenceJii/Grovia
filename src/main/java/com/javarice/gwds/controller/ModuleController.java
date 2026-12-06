@@ -60,6 +60,11 @@ public abstract class ModuleController<T> {
         return true;
     }
 
+    /** False hides the "Record details" side panel; View Details still opens the full dialog. */
+    public boolean showsDetailsPanel() {
+        return true;
+    }
+
     public String searchPlaceholder() {
         return "Search " + title().toLowerCase() + "...";
     }
@@ -135,11 +140,23 @@ public abstract class ModuleController<T> {
     protected T showForm(Window owner, String title, String subtitle, JComponent form, String saveLabel, Saver<T> saver) {
         final List<T> holder = new ArrayList<>(1);
         FormDialog dialog = new FormDialog(owner, title, subtitle, form, saveLabel);
+        dialog.setAsync(savesToDatabase());
         dialog.setSaveAction(() -> {
             holder.clear();
             holder.add(saver.save());
         });
         return dialog.open() && !holder.isEmpty() ? holder.get(0) : null;
+    }
+
+    public boolean confirmDelete(Window owner, T record) {
+        String warning = deleteWarning(record);
+        String message = "Delete " + entityName().toLowerCase() + " \"" + label(record) + "\"?"
+                + (warning.isEmpty() ? "" : "\n\n" + warning) + "\n\nThis action cannot be undone.";
+        return Dialogs.confirm(owner, "Delete " + entityName(), message, "Delete");
+    }
+
+    public void performDelete(T record) throws ValidationException {
+        deleteRecord(record);
     }
 
     protected static String lower(String... parts) {

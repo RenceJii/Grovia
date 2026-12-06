@@ -52,9 +52,7 @@ public class SupplierForm extends FormPanel {
         address = addField("Business Address", Fields.text(edit ? existing.getAddress() : ""), false, 1, null);
         warehouse = addField("Warehouse Address", Fields.text(edit ? existing.getWarehouseAddress() : ""), false, 2, "Optional");
         addSection("Verification");
-        verified = new JCheckBox("Supplier documents have been verified by an administrator");
-        verified.setOpaque(false);
-        verified.setSelected(edit && existing.isVerified());
+        verified = Fields.checkBox("Supplier documents have been verified by an administrator", edit && existing.isVerified());
         addField("Verified Supplier", verified, false, 2, "Only products of verified suppliers can be ordered by customers.");
     }
 

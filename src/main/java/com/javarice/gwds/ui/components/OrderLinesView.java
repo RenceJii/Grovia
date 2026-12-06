@@ -29,7 +29,7 @@ public class OrderLinesView extends JPanel {
         if (lines.isEmpty()) {
             JLabel none = new JLabel("No lines.");
             none.setFont(Theme.font(Font.PLAIN, 12));
-            none.setForeground(Theme.MUTED);
+            none.setForeground(Theme.muted());
             add(none);
             return;
         }
@@ -43,31 +43,37 @@ public class OrderLinesView extends JPanel {
         row.setOpaque(false);
         row.setAlignmentX(LEFT_ALIGNMENT);
         row.setBorder(BorderFactory.createCompoundBorder(
-                last ? BorderFactory.createEmptyBorder() : BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
+                last ? BorderFactory.createEmptyBorder() : BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.border()),
                 new EmptyBorder(6, 0, 6, 0)));
+        javax.swing.Icon thumb = ProductImages.thumb(item.getProduct().getName(), 40);
+        if (thumb != null) {
+            JLabel pic = new JLabel(thumb);
+            pic.setVerticalAlignment(JLabel.CENTER);
+            row.add(pic, BorderLayout.WEST);
+        }
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
         JLabel name = new JLabel(item.getProduct().getName());
         name.setFont(Theme.font(Font.BOLD, 13));
-        name.setForeground(Theme.TEXT);
+        name.setForeground(Theme.text());
         String qty = item.getQuantity() + " " + item.getProduct().getUnit();
         JLabel amount = new JLabel(withPrices ? qty + "  ×  " + Format.peso(item.getAppliedUnitPrice()) : qty);
         amount.setFont(Theme.font(withPrices ? Font.PLAIN : Font.BOLD, 12));
-        amount.setForeground(withPrices ? Theme.MUTED : Theme.TEXT);
+        amount.setForeground(withPrices ? Theme.muted() : Theme.text());
         text.add(name);
         text.add(amount);
         if (withPrices) {
             JLabel how = new JLabel(item.getPricingLabel());
             how.setFont(Theme.font(Font.PLAIN, 11));
-            how.setForeground(Theme.MUTED);
+            how.setForeground(Theme.muted());
             text.add(how);
         }
         row.add(text, BorderLayout.CENTER);
         if (withPrices) {
             JLabel total = new JLabel(Format.peso(item.getLineTotal()));
             total.setFont(Theme.mono(Font.BOLD, 12));
-            total.setForeground(Theme.TEXT);
+            total.setForeground(Theme.text());
             total.setVerticalAlignment(JLabel.TOP);
             row.add(total, BorderLayout.EAST);
         }

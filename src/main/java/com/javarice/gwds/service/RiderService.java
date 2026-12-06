@@ -15,13 +15,26 @@ import java.util.Optional;
 public class RiderService implements CrudService<Rider, Rider> {
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public RiderService(DataStore store) {
         this.store = store;
     }
 
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
+    }
+
     @Override
     public Rider create(Rider draft) throws ValidationException {
+        return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can create rider profiles directly.");
+            validate(draft, -1);
+            return store.riders().insert(draft);
+        });
+    }
+
+    Rider createForSignup(Rider draft) throws ValidationException {
         return Tx.run(store, () -> {
             validate(draft, -1);
             return store.riders().insert(draft);
@@ -48,6 +61,7 @@ public class RiderService implements CrudService<Rider, Rider> {
     @Override
     public Rider update(int id, Rider draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can edit rider profiles.");
             Rider r = require(id);
             validate(draft, id);
             if (r.isActive() && !draft.isActive()) {
@@ -69,6 +83,7 @@ public class RiderService implements CrudService<Rider, Rider> {
     /** Rider self-service: updates availability status and records statusUpdatedAt. */
     public Rider updateStatus(Rider rider, RiderStatus newStatus) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireRider(rider, "Only riders can update availability status.", "You can only update your own availability status.");
             Validators.require(rider != null && store.riders().exists(rider.getId()), "Sign in as a rider to update status.");
             Validators.requireSelected(newStatus, "a rider status");
             Rider r = require(rider.getId());
@@ -84,6 +99,7 @@ public class RiderService implements CrudService<Rider, Rider> {
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can delete rider accounts.");
             Rider r = require(id);
             long assigned = store.deliveries().findAll().stream().filter(d -> d.getRider() == r).count();
             Validators.require(assigned == 0, "Cannot delete " + r.getFullName() + ": " + assigned

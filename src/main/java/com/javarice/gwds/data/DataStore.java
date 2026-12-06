@@ -5,6 +5,7 @@ import com.javarice.gwds.model.ChatMessage;
 import com.javarice.gwds.model.Customer;
 import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliverySettings;
+import com.javarice.gwds.model.IssueReport;
 import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.model.RestockTransaction;
@@ -37,6 +38,7 @@ public class DataStore {
     private final Repository<SupplierExpense> supplierExpenses = new Repository<>(95001);
     private final Repository<ServiceArea> serviceAreas = new Repository<>(1);
     private final Repository<ChatMessage> chatMessages = new Repository<>(1);
+    private final Repository<IssueReport> issueReports = new Repository<>(1);
     private final DeliverySettings deliverySettings = new DeliverySettings(50, 12, 20, 20);
     private UnitOfWork unitOfWork = UnitOfWork.NONE;
     private int transactionDepth;
@@ -85,6 +87,10 @@ public class DataStore {
         return chatMessages;
     }
 
+    public Repository<IssueReport> issueReports() {
+        return issueReports;
+    }
+
     public DeliverySettings deliverySettings() {
         return deliverySettings;
     }
@@ -110,25 +116,49 @@ public class DataStore {
         return unitOfWork != UnitOfWork.NONE;
     }
 
-    public boolean inTransaction() {
+    public synchronized boolean inTransaction() {
         return transactionDepth > 0;
     }
 
-    public void beginTransaction() {
+    public synchronized void beginTransaction() {
         transactionDepth++;
     }
 
-    public void endTransaction() {
+    public synchronized void endTransaction() {
         transactionDepth--;
     }
 
     /** @throws PersistenceException when the changes could not be saved */
-    public void commit() {
+    public synchronized void commit() {
         unitOfWork.commit(this);
     }
 
-    public void rollback() {
+    public synchronized void rollback() {
         unitOfWork.rollback(this);
+    }
+
+    /** Reloads committed rows from persistence when not inside an active transaction. */
+    public synchronized boolean syncFromPersistence() {
+        if (!isPersistent() || inTransaction()) {
+            return false;
+        }
+        return unitOfWork.sync(this);
+    }
+
+    /** Phase 1 (off EDT): reads committed MySQL rows without mutating live domain objects. */
+    public Object fetchPersistenceSnapshot() {
+        if (!isPersistent()) {
+            return null;
+        }
+        return unitOfWork.fetchSyncSnapshot();
+    }
+
+    /** Phase 2 (on EDT): applies a fetched snapshot into the store safely on the UI thread. */
+    public synchronized boolean applyPersistenceSnapshot(Object snapshot) {
+        if (!isPersistent() || inTransaction() || snapshot == null) {
+            return false;
+        }
+        return unitOfWork.applySyncSnapshot(this, snapshot);
     }
 
     public List<User> allUsers() {

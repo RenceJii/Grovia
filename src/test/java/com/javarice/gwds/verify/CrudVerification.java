@@ -53,7 +53,10 @@ public final class CrudVerification {
         section("Sign-in", CrudVerification::signIn);
         section("Roles and permissions", CrudVerification::roles);
         section("Handoff RBAC & new features", CrudVerification::handoffFeatures);
+        section("Strict RBAC isolation & concurrency", CrudVerification::rbacAndConcurrency);
         section("Role-scoped chat", CrudVerification::roleScopedChat);
+        section("Issue reports and account oversight", CrudVerification::reportsAndAccounts);
+        section("Option A lifecycle & financial integrity", CrudVerification::optionAIntegrity);
         System.out.println();
         System.out.println("SERVICE C.R.U.D. VERIFICATION: " + passed + " passed, " + FAILURES.size() + " failed");
         for (String f : FAILURES) {
@@ -106,6 +109,60 @@ public final class CrudVerification {
         } catch (Exception e) {
             check(false, what + " (threw " + e + ")");
         }
+    }
+
+    // ------------------------------------------------------------------ reports and accounts
+
+    private static void reportsAndAccounts() throws Exception {
+        Services s = Services.withSampleData();
+        Customer client = (Customer) s.auth.signIn("client", "client123");
+        Supplier sup = (Supplier) s.auth.signIn("supplier", "supplier123");
+        Rider rider = (Rider) s.auth.signIn("rider", "rider123");
+        Administrator admin = (Administrator) s.auth.signIn("admin", "admin123");
+        s.auth.signOut();
+        int before = s.reports.findAll().size();
+
+        // filing
+        rejects(() -> s.reports.submit(client, "Order problem", " ", "details"), "subject", "report without subject rejected");
+        rejects(() -> s.reports.submit(client, "Order problem", "Subject", ""), "description", "report without description rejected");
+        rejects(() -> s.reports.submit(client, "Made-up", "Subject", "details"), "category", "unknown category rejected");
+        rejects(() -> s.reports.submit(admin, "Other", "Subject", "details"), "only clients, suppliers and riders",
+                "administrator cannot file a report");
+        com.javarice.gwds.model.IssueReport fromClient = s.reports.submit(client, "Order problem", "Wrong total", "The total was off.");
+        com.javarice.gwds.model.IssueReport fromSupplier = s.reports.submit(sup, "Account", "Logo upload", "Logo does not save.");
+        com.javarice.gwds.model.IssueReport fromRider = s.reports.submit(rider, "Delivery problem", "Map pin", "Pin is in the sea.");
+        check(fromClient.getStatus() == com.javarice.gwds.model.ReportStatus.OPEN && !fromClient.hasFeedback(),
+                "new report starts Open with no feedback");
+        check(s.reports.findAll().size() == before + 3, "admin sees reports from clients, suppliers and riders");
+        check(s.reports.reportsOf(client).contains(fromClient) && !s.reports.reportsOf(client).contains(fromSupplier)
+                && !s.reports.reportsOf(client).contains(fromRider), "a reporter sees only their own reports");
+
+        // feedback
+        rejects(() -> s.reports.respond(client, fromClient.getId(), "fixed", com.javarice.gwds.model.ReportStatus.RESOLVED),
+                "only administrators", "client cannot reply to a report");
+        rejects(() -> s.reports.respond(admin, fromClient.getId(), " ", com.javarice.gwds.model.ReportStatus.RESOLVED),
+                "feedback", "blank feedback rejected");
+        s.reports.respond(admin, fromClient.getId(), "We corrected the total.", com.javarice.gwds.model.ReportStatus.RESOLVED);
+        check(fromClient.getStatus() == com.javarice.gwds.model.ReportStatus.RESOLVED
+                && "We corrected the total.".equals(s.reports.reportsOf(client).get(0).getFeedback())
+                && fromClient.getRespondedBy() == admin && fromClient.getRespondedAt() != null,
+                "admin feedback and status reach the reporter");
+
+        // accounts and password reset
+        check(s.auth.allAccounts().containsAll(List.of(client, sup, rider, admin)), "admin sees every account");
+        rejects(() -> s.auth.resetPassword(client, rider.getId(), "newpass1"), "only administrators", "client cannot reset passwords");
+        rejects(() -> s.auth.resetPassword(admin, rider.getId(), "123"), "at least 6", "short temporary password rejected");
+        s.auth.resetPassword(admin, rider.getId(), "rider-new1");
+        rejects(() -> s.auth.signIn("rider", "rider123"), "incorrect", "old password stops working after reset");
+        check(s.auth.signIn("rider", "rider-new1") == rider, "user signs in with the temporary password");
+        Administrator staff = s.administrators.findAll().stream()
+                .filter(a -> !Administrator.SUPER_ADMIN.equals(a.getAdminLevel())).findFirst().orElseThrow();
+        staff.setCredentials("staff", "staff-pass1");
+        s.auth.signIn("staff", "staff-pass1");
+        rejects(() -> s.auth.resetPassword(staff, admin.getId(), "takeover1"), "only a super admin",
+                "non-Super Admin cannot reset an administrator's password");
+        check(s.auth.signIn("admin", "admin123") == admin, "administrator's password unchanged after the refused reset");
+        s.auth.signOut();
     }
 
     // ------------------------------------------------------------------ sign-in
@@ -162,8 +219,6 @@ public final class CrudVerification {
     private static void roles() throws Exception {
         Services s = Services.withSampleData();
         Customer client = (Customer) s.auth.signIn("client", "client123");
-        Supplier ongkin = (Supplier) s.auth.signIn("supplier", "supplier123");
-        Rider ben = (Rider) s.auth.signIn("rider", "rider123");
         Customer jenny = customer(s, "Jenny Uy");
         Customer mark = customer(s, "Mark Villarin");
         Product jasmine = product(s, "Jasmine Rice");
@@ -186,11 +241,13 @@ public final class CrudVerification {
         Order completed = s.orders.ordersOf(client).stream().filter(o -> o.getStatus() == OrderStatus.COMPLETED).findFirst().orElseThrow();
         rejects(() -> s.orders.cancelOwn(client, completed.getId()), "only while it is pending", "Client: cannot cancel after Pending");
         rejects(() -> s.customers.applyForMembership(client, "DTI permit"), "already a member", "Client: a member cannot apply again");
+        s.auth.signOut();
         s.customers.applyForMembership(mark, "DTI permit CEB-2026-0001");
         check(mark.getMembershipStatus() == com.javarice.gwds.model.MembershipStatus.PENDING, "Client: applies for membership (Pending Verification)");
         rejects(() -> s.customers.applyForMembership(mark, "again"), "already waiting", "Client: one application waits at a time");
 
         // supplier: own listings only, same pricing rules, prepares orders with its products
+        Supplier ongkin = (Supplier) s.auth.signIn("supplier", "supplier123");
         s.products.supplierUpdate(ongkin, flour.getId(), 60, 1150, 1050, "Fresh milling");
         check(flour.getStockQuantity() == 60 && flour.getWholesalePrice() == 1050, "Supplier: updates stock and prices of its own listing");
         rejects(() -> s.products.supplierUpdate(ongkin, liempo.getId(), 10, 400, 350, ""), "not one of your products",
@@ -201,21 +258,26 @@ public final class CrudVerification {
         Order jennyDelivery = s.orders.ordersOf(jenny).stream().filter(o -> o.getDelivery() != null
                 && o.getStatus() == OrderStatus.PENDING).findFirst().orElseThrow();
         check(s.orders.ordersForSupplier(ongkin).contains(jennyDelivery), "Supplier: sees orders that contain its products");
+        s.auth.signOut();
         OrderDraft other = draft(mark, FulfillmentType.PICKUP, null);
         other.addLine(jasmine, 1);
         Order notTheirs = s.orders.create(other);
+        s.auth.signIn("supplier", "supplier123");
         rejects(() -> s.orders.startPreparing(ongkin, notTheirs.getId()), "none of your products",
                 "Supplier: cannot prepare an order without its products");
 
         // rider: assigned deliveries only, and only after the supplier prepares the order
         Delivery jd = jennyDelivery.getDelivery();
+        Rider ben = (Rider) s.auth.signIn("rider", "rider123");
         check(jd.getRider() == ben, "Rider: the demo rider has Jenny's delivery assigned");
         rejects(() -> s.deliveries.riderUpdate(ben, jd.getId(), DeliveryStatus.OUT_FOR_DELIVERY), "must prepare it",
                 "Rider: cannot go out before the supplier prepares the order");
+        s.auth.signIn("supplier", "supplier123");
         s.orders.startPreparing(ongkin, jennyDelivery.getId());
         check(jennyDelivery.getStatus() == OrderStatus.PREPARING, "Supplier: starts preparing (Pending to Preparing)");
+        s.auth.signIn("rider", "rider123");
         Rider jun = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Jun Alcover")).findFirst().orElseThrow();
-        rejects(() -> s.deliveries.riderUpdate(jun, jd.getId(), DeliveryStatus.OUT_FOR_DELIVERY), "not assigned to you",
+        rejects(() -> s.deliveries.riderUpdate(jun, jd.getId(), DeliveryStatus.OUT_FOR_DELIVERY), "assigned to you",
                 "Rider: cannot update another rider's delivery");
         s.deliveries.riderUpdate(ben, jd.getId(), DeliveryStatus.OUT_FOR_DELIVERY);
         check(jd.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY && jennyDelivery.getStatus() == OrderStatus.OUT_FOR_DELIVERY,
@@ -223,10 +285,12 @@ public final class CrudVerification {
         rejects(() -> s.deliveries.riderUpdate(ben, jd.getId(), DeliveryStatus.OUT_FOR_DELIVERY), "cannot be marked",
                 "Rider: cannot skip or repeat a step");
         s.deliveries.riderUpdate(ben, jd.getId(), DeliveryStatus.DELIVERED);
-        check(jd.getStatus() == DeliveryStatus.DELIVERED && jennyDelivery.getStatus() == OrderStatus.DELIVERED,
-                "Rider: marks the delivery Delivered");
+        check(jd.getStatus() == DeliveryStatus.DELIVERED && jennyDelivery.getStatus() == OrderStatus.COMPLETED,
+                "Rider: marks the delivery Delivered and order goes directly to Completed");
         check(s.deliveries.assignedTo(ben).stream().allMatch(x -> x.getRider() == ben), "Rider: My Deliveries lists only assigned deliveries");
+        s.auth.signIn("admin", "admin123");
         rejects(() -> s.riders.delete(ben.getId()), "deactivate", "Admin: a rider with deliveries cannot be deleted");
+        s.auth.signOut();
     }
 
     private static ServiceArea area(Services s, String name) {
@@ -583,7 +647,7 @@ public final class CrudVerification {
         far.setArea(area(s, "Bonbon"));
         rejects(() -> s.deliveries.update(del.getId(), far), "beyond", "rerouting beyond distance limit rejected");
         s.deliveries.updateStatus(del.getId(), DeliveryStatus.DELIVERED);
-        check(pickup.getStatus() == OrderStatus.DELIVERED, "delivery Delivered updates order status");
+        check(pickup.getStatus() == OrderStatus.COMPLETED, "delivery Delivered moves order directly to Completed");
         double withFee = pickup.getTotalAmount();
         s.deliveries.delete(del.getId());
         check(s.deliveries.findById(del.getId()).isEmpty() && pickup.getDelivery() == null, "delete removes delivery");
@@ -735,28 +799,34 @@ public final class CrudVerification {
 
         // Direct Purchase + Supplier -> Rider assignment
         Product flour = product(s, "All-Purpose Flour");
+        s.auth.signIn("signupclient", "secret123");
         OrderDraft dpDraft = draft(regClient, FulfillmentType.DELIVERY, area(s, "Guadalupe"));
         dpDraft.addLine(flour, 2);
         Order dpOrder = s.orders.placeForClient(regClient, dpDraft);
+        s.auth.signIn("supplier", "supplier123");
         s.orders.markDirectPurchase(ongkin, dpOrder.getId());
         check(dpOrder.getStatus() == OrderStatus.DIRECT_PURCHASE && dpOrder.getFulfillment() == FulfillmentType.PICKUP
                 && dpOrder.getDelivery() == null, "Direct Purchase sets status without requiring a rider");
         s.orders.completeDirectPurchase(ongkin, dpOrder.getId());
         check(dpOrder.getStatus() == OrderStatus.COMPLETED, "Direct Purchase completes cleanly");
 
+        s.auth.signIn("signupclient", "secret123");
         OrderDraft delDraft = draft(regClient, FulfillmentType.DELIVERY, area(s, "Guadalupe"));
         delDraft.addLine(flour, 2);
         Order delOrder = s.orders.placeForClient(regClient, delDraft);
         Rider juan = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Juan")).findFirst().orElseThrow();
+        s.auth.signIn("supplier", "supplier123");
         rejects(() -> s.deliveries.assignRider(ongkin, delOrder.getDelivery().getId(), juan), "inactive",
                 "Supplier cannot assign an inactive rider on Sick Leave");
         s.deliveries.assignRider(ongkin, delOrder.getDelivery().getId(), regRider);
         check(delOrder.getDelivery().getRider() == regRider, "Supplier -> Rider assignment assigns active rider");
 
         // 4. Rider status dropdown + statusUpdatedAt
+        s.auth.signIn("signuprider", "secret123");
         rejects(() -> s.riders.updateStatus(regRider, com.javarice.gwds.model.RiderStatus.OFF_DUTY), "unfinished deliveries",
                 "Rider with open delivery blocked from going Off-Duty");
         Rider rico = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Rico Ybañez")).findFirst().orElseThrow();
+        s.auth.signOut();
         java.time.LocalDateTime ricoBefore = rico.getStatusUpdatedAt();
         Thread.sleep(15);
         s.riders.updateStatus(rico, com.javarice.gwds.model.RiderStatus.LEAVE);
@@ -765,6 +835,7 @@ public final class CrudVerification {
                 "Rider status dropdown updates status and statusUpdatedAt");
 
         // 5. Client consecutiveCancellations tracking + Admin warning notice
+        s.auth.signIn("signupclient", "secret123");
         int startCancels = regClient.getConsecutiveCancellations();
         for (int i = 0; i < 3; i++) {
             OrderDraft cd = draft(regClient, FulfillmentType.PICKUP, null);
@@ -775,18 +846,136 @@ public final class CrudVerification {
         check(regClient.getConsecutiveCancellations() == startCancels + 3 && regClient.isFlaggedForCancellations(),
                 "3 consecutive cancellations increment counter and flag client");
         check(s.customers.flaggedForCancellations().contains(regClient), "Admin flaggedForCancellations() includes abusive client");
-        Administrator admin = s.administrators.currentAdministrator();
+        Administrator admin = (Administrator) s.auth.signIn("admin", "admin123");
         s.customers.sendWarningNotice(regClient.getId(), admin, "Please avoid cancelling orders repeatedly.");
         check("Please avoid cancelling orders repeatedly.".equals(regClient.getWarningNotice())
                 && regClient.getWarningSentAt() != null, "Admin warning notice saved on flagged client");
 
         // Reset consecutiveCancellations to 0 on completed order
+        s.auth.signIn("signupclient", "secret123");
         OrderDraft resetDraft = draft(regClient, FulfillmentType.PICKUP, null);
         resetDraft.addLine(flour, 1);
         Order resetOrder = s.orders.placeForClient(regClient, resetDraft);
+        s.auth.signIn("supplier", "supplier123");
         s.orders.markDirectPurchase(ongkin, resetOrder.getId());
         s.orders.completeDirectPurchase(ongkin, resetOrder.getId());
         check(regClient.getConsecutiveCancellations() == 0, "Completed order resets consecutiveCancellations to 0");
+        s.auth.signOut();
+    }
+
+    private static void rbacAndConcurrency() throws Exception {
+        Services s = Services.withSampleData();
+        Supplier atlas = supplier(s, "Atlas Milling");
+        Product jasmine = product(s, "Jasmine Rice");
+        Product flour = product(s, "All-Purpose Flour");
+        Administrator admin = s.administrators.findAll().get(0);
+        Rider ben = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Ben Tumulak")).findFirst().orElseThrow();
+        Delivery benDelivery = s.deliveries.assignedTo(ben).get(0);
+
+        // Signed-in Client cannot invoke Supplier or Admin mutations
+        Customer client = (Customer) s.auth.signIn("client", "client123");
+        rejects(() -> s.products.create(newProduct(s, "Hack Rice", 100, 90, 5)), "only suppliers",
+                "RBAC: Client blocked from ProductService.create");
+        rejects(() -> s.products.supplierCreate(atlas, newProduct(s, "Hack Rice 2", 100, 90, 5)), "only suppliers",
+                "RBAC: Client blocked from ProductService.supplierCreate");
+        rejects(() -> s.products.update(jasmine.getId(), newProduct(s, "Jasmine Rice", 100, 90, 5)), "only suppliers",
+                "RBAC: Client blocked from ProductService.update");
+        rejects(() -> s.products.delete(jasmine.getId()), "only suppliers",
+                "RBAC: Client blocked from ProductService.delete");
+        rejects(() -> s.settings.update(new DeliverySettings(1, 1, 50, 90)), "only administrators",
+                "RBAC: Client blocked from SettingsService.update");
+        rejects(() -> s.suppliers.verify(atlas.getId(), admin), "only administrators",
+                "RBAC: Client blocked from SupplierService.verify (spoofing admin arg)");
+        rejects(() -> s.customers.sendWarningNotice(client.getId(), admin, "x"), "only administrators",
+                "RBAC: Client blocked from CustomerService.sendWarningNotice");
+        rejects(() -> s.deliveries.riderUpdate(ben, benDelivery.getId(), DeliveryStatus.DELIVERED), "only riders",
+                "RBAC: Client blocked from DeliveryService.riderUpdate");
+        rejects(() -> s.orders.advanceStatus(benDelivery.getOrder().getId()), "suppliers",
+                "RBAC: Client blocked from OrderService.advanceStatus");
+
+        // Signed-in Rider cannot invoke Client, Supplier, or Admin mutations
+        s.auth.signIn("rider", "rider123");
+        rejects(() -> s.orders.placeForClient(client, draft(client, FulfillmentType.PICKUP, null)), "only client",
+                "RBAC: Rider blocked from OrderService.placeForClient");
+        rejects(() -> s.orders.advanceStatus(benDelivery.getOrder().getId()), "riders cannot",
+                "RBAC: Rider blocked from OrderService.advanceStatus");
+        rejects(() -> s.products.create(newProduct(s, "Rider Hack", 100, 90, 5)), "only suppliers",
+                "RBAC: Rider blocked from ProductService.create");
+        rejects(() -> s.areas.delete(area(s, "Lahug").getId()), "only administrators",
+                "RBAC: Rider blocked from ServiceAreaService.delete");
+
+        // Multi-supplier order cannot be converted to Direct Purchase pickup by a single supplier
+        s.auth.signIn("client", "client123");
+        OrderDraft mixed = draft(client, FulfillmentType.DELIVERY, area(s, "Guadalupe"));
+        mixed.addLine(jasmine, 1); // Atlas Milling
+        mixed.addLine(flour, 1);   // Ong Kin King
+        Order mixedOrder = s.orders.placeForClient(client, mixed);
+        Supplier ongkin = (Supplier) s.auth.signIn("supplier", "supplier123");
+        rejects(() -> s.orders.markDirectPurchase(ongkin, mixedOrder.getId()), "multi-supplier",
+                "Business rule: single supplier cannot switch a multi-supplier delivery order to Direct Purchase");
+
+        // Tier upgrade keeps existing tier intact until Admin approves
+        s.auth.signIn("client", "client123");
+        com.javarice.gwds.model.MembershipTier tierBefore = client.getMembershipTier();
+        s.customers.applyForMembership(client, com.javarice.gwds.model.MembershipTier.GOLD, "Upgrade docs 2026");
+        check(client.getMembershipTier() == tierBefore && client.getMembershipStatus() == MembershipStatus.PENDING,
+                "Membership upgrade preserves current tier until Admin approves");
+        s.auth.signIn("admin", "admin123");
+        s.customers.approveMembership(client.getId(), admin);
+        check(client.getMembershipTier() == com.javarice.gwds.model.MembershipTier.GOLD && client.isMember(),
+                "Admin approval activates requested GOLD membership tier");
+
+        // Weak password rejected
+        s.auth.signOut();
+        Customer weak = newCustomer(s, "Weak Pass", "weak.pass@shop.ph");
+        weak.setStoreName("Weak Store");
+        rejects(() -> s.auth.registerClient(weak, "weakuser", "123456"), "weak or predictable",
+                "Security: common weak password (123456) rejected");
+
+        // Strict session blocks unauthenticated mutations
+        Services strictSvc = Services.withSampleData();
+        strictSvc.enableStrictSession();
+        rejects(() -> strictSvc.settings.update(new DeliverySettings(10, 5, 20, 10)), "sign in",
+                "Security: strict session rejects unauthenticated SettingsService mutation");
+
+        // Concurrency race test: two clients buying the last unit simultaneously
+        Services raceSvc = Services.withSampleData();
+        Product scarce = product(raceSvc, "All-Purpose Flour");
+        Customer buyerA = customer(raceSvc, "Philippe Polancos");
+        Customer buyerB = customer(raceSvc, "Jenny Uy");
+        raceSvc.auth.signIn("supplier", "supplier123");
+        raceSvc.products.supplierUpdate((Supplier) raceSvc.auth.signedIn(), scarce.getId(), 1, 1150, 1050, "Last unit");
+        raceSvc.auth.signOut();
+
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger successes = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger rejections = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        for (Customer b : new Customer[]{buyerA, buyerB}) {
+            pool.submit(() -> {
+                OrderDraft raceDraft = draft(b, FulfillmentType.PICKUP, null);
+                raceDraft.addLine(scarce, 1);
+                ready.countDown();
+                try {
+                    start.await();
+                    raceSvc.orders.create(raceDraft);
+                    successes.incrementAndGet();
+                } catch (ValidationException ex) {
+                    if (ex.getMessage().toLowerCase().contains("insufficient stock")) {
+                        rejections.incrementAndGet();
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
+        ready.await();
+        start.countDown();
+        pool.shutdown();
+        pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        check(successes.get() == 1 && rejections.get() == 1 && scarce.getStockQuantity() == 0,
+                "Concurrency: 2 threads racing for last stock unit -> 1 succeeds, 1 rejected, stock = 0");
     }
 
     private static void roleScopedChat() throws Exception {
@@ -846,5 +1035,130 @@ public final class CrudVerification {
                 "Chat: Rider contacts contain Suppliers and Clients only");
         check(s.chat.contactsFor(supplier).stream().allMatch(u -> u instanceof Administrator || u instanceof Customer || u instanceof Rider),
                 "Chat: Supplier contacts contain Administrators, Clients, and Riders only");
+    }
+
+    private static void optionAIntegrity() throws Exception {
+        // 1. Format.peso negative sign placement
+        check("-₱500.00".equals(com.javarice.gwds.util.Format.peso(-500.0)),
+                "Format.peso formats negative currency as -₱500.00");
+        check("₱0.00".equals(com.javarice.gwds.util.Format.peso(-0.0001)),
+                "Format.peso formats near-zero as ₱0.00");
+
+        Services s = Services.withSampleData();
+        Administrator admin = (Administrator) s.auth.signIn("admin", "admin123");
+        Supplier ongkin = supplier(s, "Ong Kin King Baking and Kitchen Depot");
+        Product flour = product(s, "All-Purpose Flour");
+        Customer client = customer(s, "Philippe Polancos");
+        Rider rider = s.riders.findAll().stream().filter(r -> r.getFullName().equals("Ben Tumulak")).findFirst().orElseThrow();
+
+        // 2. Membership upgrade retains active isMember() while PENDING, and denial preserves APPROVED
+        s.auth.signIn("client", "client123");
+        com.javarice.gwds.model.MembershipTier initialTier = client.getMembershipTier();
+        s.customers.applyForMembership(client, com.javarice.gwds.model.MembershipTier.GOLD, "Gold Upgrade Permit");
+        check(client.isPendingUpgrade() && client.isMember() && client.getMembershipTier() == initialTier,
+                "Pending membership upgrade keeps active isMember() benefits & current tier");
+        check("Gold Upgrade Permit".equals(client.getDisplayMembershipDocuments()),
+                "Display membership documents strips internal upgrade marker");
+        s.auth.signIn("admin", "admin123");
+        s.customers.denyMembership(client.getId(), admin);
+        check(client.getMembershipStatus() == MembershipStatus.APPROVED && client.isMember()
+                && client.getMembershipTier() == initialTier && !client.isPendingUpgrade(),
+                "Denying pending upgrade preserves active APPROVED membership and tier");
+
+        // 3. Combined prepareAndAssignRider + FAILED delivery recovery + revenue exclusion + supplierCancel stock restore
+        s.auth.signIn("client", "client123");
+        int stockBefore = flour.getStockQuantity();
+        OrderDraft od = draft(client, FulfillmentType.DELIVERY, area(s, "Lahug"));
+        od.addLine(flour, 3);
+        Order o = s.orders.placeForClient(client, od);
+        double revWithOrder = s.expenses.financialSummary(ongkin,
+                com.javarice.gwds.service.SupplierExpenseService.Period.MONTH, LocalDate.now()).grossRevenue();
+
+        s.auth.signIn("supplier", "supplier123");
+        s.orders.prepareAndAssignRider(ongkin, o.getId(), rider);
+        check(o.getStatus() == OrderStatus.PREPARING && o.getDelivery().getRider().getId() == rider.getId(),
+                "prepareAndAssignRider transitions PENDING -> PREPARING and assigns rider atomically");
+
+        s.auth.signIn("rider", "rider123");
+        s.deliveries.riderUpdate(rider, o.getDelivery().getId(), DeliveryStatus.OUT_FOR_DELIVERY, "Picked up at dock");
+        s.deliveries.riderUpdate(rider, o.getDelivery().getId(), DeliveryStatus.FAILED, "Store shuttered");
+        check(o.getDelivery().getStatus() == DeliveryStatus.FAILED
+                && o.getDelivery().getDispatchDetails().contains("Store shuttered"),
+                "Rider FAILED update records failure reason in dispatchDetails");
+        double revWhenFailed = s.expenses.financialSummary(ongkin,
+                com.javarice.gwds.service.SupplierExpenseService.Period.MONTH, LocalDate.now()).grossRevenue();
+        check(revWhenFailed < revWithOrder, "FAILED delivery order is excluded from Supplier grossRevenue");
+
+        // Re-dispatch FAILED delivery to active rider
+        s.auth.signIn("supplier", "supplier123");
+        s.deliveries.assignRider(ongkin, o.getDelivery().getId(), rider);
+        check(o.getDelivery().getStatus() == DeliveryStatus.PENDING,
+                "Supplier can re-dispatch a FAILED delivery back to PENDING");
+
+        // Fail again and cancel via supplierCancel -> restores stock
+        s.auth.signIn("rider", "rider123");
+        s.deliveries.riderUpdate(rider, o.getDelivery().getId(), DeliveryStatus.OUT_FOR_DELIVERY);
+        s.deliveries.riderUpdate(rider, o.getDelivery().getId(), DeliveryStatus.FAILED, "No receiver");
+        s.auth.signIn("supplier", "supplier123");
+        s.orders.supplierCancel(ongkin, o.getId());
+        check(o.getStatus() == OrderStatus.CANCELLED && flour.getStockQuantity() == stockBefore,
+                "supplierCancel on FAILED delivery cancels order and restores stock");
+
+        // 4. DELIVERED resets customer consecutiveCancellations
+        client.incrementConsecutiveCancellations();
+        client.incrementConsecutiveCancellations();
+        client.incrementConsecutiveCancellations();
+        check(client.isFlaggedForCancellations(), "Client flagged after 3 consecutive cancellations");
+        s.auth.signIn("client", "client123");
+        OrderDraft od2 = draft(client, FulfillmentType.DELIVERY, area(s, "Lahug"));
+        od2.addLine(flour, 1);
+        Order o2 = s.orders.placeForClient(client, od2);
+        s.auth.signIn("supplier", "supplier123");
+        s.orders.prepareAndAssignRider(ongkin, o2.getId(), rider);
+        s.auth.signIn("rider", "rider123");
+        s.deliveries.riderUpdate(rider, o2.getDelivery().getId(), DeliveryStatus.OUT_FOR_DELIVERY);
+        s.deliveries.riderUpdate(rider, o2.getDelivery().getId(), DeliveryStatus.DELIVERED);
+        check(o2.getStatus() == OrderStatus.COMPLETED
+                && o2.getDelivery().getStatus() == DeliveryStatus.DELIVERED
+                && client.getConsecutiveCancellations() == 0 && !client.isFlaggedForCancellations(),
+                "DELIVERED delivery moves order directly to Completed and resets customer consecutiveCancellations flag");
+
+        // 5. Deregistered product rejected on checkout, but existing pending order can still be cancelled
+        s.auth.signIn("client", "client123");
+        OrderDraft od3 = draft(client, FulfillmentType.PICKUP, null);
+        od3.addLine(flour, 2);
+        Order o3 = s.orders.placeForClient(client, od3);
+        s.auth.signIn("supplier", "supplier123");
+        s.products.supplierSetRegistered(ongkin, flour.getId(), false);
+        s.auth.signIn("client", "client123");
+        OrderDraft blockedDraft = draft(client, FulfillmentType.PICKUP, null);
+        blockedDraft.addLine(flour, 1);
+        rejects(() -> s.orders.placeForClient(client, blockedDraft), "deregistered",
+                "Deregistered product rejected during checkout");
+        s.orders.cancel(o3.getId());
+        check(o3.getStatus() == OrderStatus.CANCELLED,
+                "Existing pending order with deregistered product can still be cancelled by client");
+        s.auth.signIn("supplier", "supplier123");
+        s.products.supplierSetRegistered(ongkin, flour.getId(), true);
+
+        // 6. Supplier operational expense edit
+        com.javarice.gwds.model.SupplierExpense expDraft = new com.javarice.gwds.model.SupplierExpense();
+        expDraft.setCategory("Fuel");
+        expDraft.setDescription("Truck gas");
+        expDraft.setAmount(1200);
+        expDraft.setExpenseDate(LocalDate.now());
+        com.javarice.gwds.model.SupplierExpense exp = s.expenses.create(ongkin, expDraft);
+        com.javarice.gwds.model.SupplierExpense expEdit = new com.javarice.gwds.model.SupplierExpense();
+        expEdit.setCategory("Fuel");
+        expEdit.setDescription("Diesel refill");
+        expEdit.setAmount(1450);
+        expEdit.setExpenseDate(LocalDate.now());
+        s.expenses.update(ongkin, exp.getId(), expEdit);
+        check(exp.getAmount() == 1450 && "Diesel refill".equals(exp.getDescription()),
+                "SupplierExpenseService.update edits operational expense cleanly");
+
+        // 7. Chat contacts exclude Walk-in Customer
+        check(s.chat.contactsFor(ongkin).stream().noneMatch(u -> "Walk-in Customer".equalsIgnoreCase(u.getFullName())),
+                "Chat contacts exclude Walk-in Customer account");
     }
 }

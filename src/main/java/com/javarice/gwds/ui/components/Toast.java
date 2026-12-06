@@ -34,6 +34,9 @@ public final class Toast extends JPanel {
 
     private final Kind kind;
     private float alpha = 1f;
+    private Timer slideTimer;
+    private Timer fadeTimer;
+    private Timer lifeTimer;
 
     private Toast(String message, Kind kind) {
         super(new BorderLayout(12, 0));
@@ -45,6 +48,24 @@ public final class Toast extends JPanel {
         label.setFont(Theme.font(Font.PLAIN, 13));
         add(label, BorderLayout.CENTER);
         getAccessibleContext().setAccessibleName((kind == Kind.ERROR ? "Error: " : "") + message);
+    }
+
+    private void dismissTimers() {
+        if (slideTimer != null) {
+            slideTimer.stop();
+        }
+        if (lifeTimer != null) {
+            lifeTimer.stop();
+        }
+        if (fadeTimer != null) {
+            fadeTimer.stop();
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        dismissTimers();
+        super.removeNotify();
     }
 
     public static String lastMessage() {
@@ -67,6 +88,29 @@ public final class Toast extends JPanel {
         show(anchor, message, Kind.INFO);
     }
 
+    /** Dismisses any visible toast in the anchor's window (e.g., on page navigation). */
+    public static void dismissAll(Component anchor) {
+        if (anchor == null) {
+            return;
+        }
+        JRootPane root = anchor instanceof JRootPane ? (JRootPane) anchor : SwingUtilities.getRootPane(anchor);
+        if (root == null) {
+            return;
+        }
+        JLayeredPane layers = root.getLayeredPane();
+        boolean removed = false;
+        for (Component c : layers.getComponentsInLayer(JLayeredPane.POPUP_LAYER)) {
+            if (c instanceof Toast oldToast) {
+                oldToast.dismissTimers();
+                layers.remove(oldToast);
+                removed = true;
+            }
+        }
+        if (removed) {
+            layers.repaint();
+        }
+    }
+
     private static void show(Component anchor, String message, Kind kind) {
         lastMessage = message;
         lastKind = kind;
@@ -76,8 +120,9 @@ public final class Toast extends JPanel {
         }
         JLayeredPane layers = root.getLayeredPane();
         for (Component c : layers.getComponentsInLayer(JLayeredPane.POPUP_LAYER)) {
-            if (c instanceof Toast) {
-                layers.remove(c);
+            if (c instanceof Toast oldToast) {
+                oldToast.dismissTimers();
+                layers.remove(oldToast);
             }
         }
         Toast toast = new Toast(message, kind);
@@ -86,7 +131,12 @@ public final class Toast extends JPanel {
         toast.setBounds(layers.getWidth(), 72, d.width, d.height); // starts off-screen, slides in
         layers.add(toast, JLayeredPane.POPUP_LAYER);
         Timer slide = new Timer(15, null);
+        toast.slideTimer = slide;
         slide.addActionListener(e -> {
+            if (!toast.isDisplayable()) {
+                slide.stop();
+                return;
+            }
             int x = toast.getX();
             int nx = x + (int) Math.floor((targetX - x) * 0.3);
             if (Math.abs(targetX - nx) < 2) {
@@ -100,7 +150,12 @@ public final class Toast extends JPanel {
         layers.repaint();
 
         Timer fade = new Timer(30, null);
+        toast.fadeTimer = fade;
         fade.addActionListener(e -> {
+            if (!toast.isDisplayable()) {
+                fade.stop();
+                return;
+            }
             toast.alpha -= 0.07f;
             if (toast.alpha <= 0) {
                 fade.stop();
@@ -110,7 +165,12 @@ public final class Toast extends JPanel {
                 toast.repaint();
             }
         });
-        Timer life = new Timer(kind == Kind.ERROR ? 5000 : 3200, e -> fade.start());
+        Timer life = new Timer(kind == Kind.ERROR ? 5000 : 3200, e -> {
+            if (toast.isDisplayable()) {
+                fade.start();
+            }
+        });
+        toast.lifeTimer = life;
         life.setRepeats(false);
         life.start();
         toast.addMouseListener(new MouseAdapter() {
@@ -160,7 +220,7 @@ public final class Toast extends JPanel {
     }
 
     static String escape(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** Utility so other components can reuse the HTML escaping rule. */

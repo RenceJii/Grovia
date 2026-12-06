@@ -28,49 +28,49 @@ public class Repository<T extends Identifiable> {
     }
 
     /** Assigns the next id to the record and stores it. */
-    public T insert(T record) {
+    public synchronized T insert(T record) {
         record.setId(ids.next());
         records.put(record.getId(), record);
         return record;
     }
 
     /** Stores a record that already has its id (loaded from the database). */
-    public void put(T record) {
+    public synchronized void put(T record) {
         records.put(record.getId(), record);
         ids.advancePast(record.getId());
     }
 
     /** New ids will be above {@code usedId} (an id taken outside the app, for example). */
-    public void advanceIdsPast(int usedId) {
+    public synchronized void advanceIdsPast(int usedId) {
         ids.advancePast(usedId);
     }
 
     /** Removes every record whose id is not in {@code keep}, then orders the rest by id. */
-    public void retainIdsInOrder(Set<Integer> keep) {
+    public synchronized void retainIdsInOrder(Set<Integer> keep) {
         records.keySet().retainAll(keep);
         Map<Integer, T> sorted = new TreeMap<>(records);
         records.clear();
         records.putAll(sorted);
     }
 
-    public Optional<T> findById(int id) {
+    public synchronized Optional<T> findById(int id) {
         return Optional.ofNullable(records.get(id));
     }
 
-    public boolean exists(int id) {
+    public synchronized boolean exists(int id) {
         return records.containsKey(id);
     }
 
     /** Returns a copy so callers cannot modify the internal collection directly. */
-    public List<T> findAll() {
+    public synchronized List<T> findAll() {
         return new ArrayList<>(records.values());
     }
 
-    public boolean delete(int id) {
+    public synchronized boolean delete(int id) {
         return records.remove(id) != null;
     }
 
-    public int count() {
+    public synchronized int count() {
         return records.size();
     }
 }

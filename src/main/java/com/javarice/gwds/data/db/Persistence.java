@@ -35,7 +35,7 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
     }
 
     /** True when the database holds no accounts yet (a new database). */
-    public boolean isEmpty() throws SQLException {
+    public synchronized boolean isEmpty() throws SQLException {
         try (Statement st = connection().createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM users")) {
             rs.next();
             boolean empty = rs.getLong(1) == 0;
@@ -50,7 +50,13 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
      * users row typed into phpMyAdmin without its role row) is never deleted, and a value the
      * database lacks (the fee settings of a new database) is written by the next commit.
      */
-    public void load(DataStore store) throws SQLException {
+    public synchronized void load(DataStore store) throws SQLException {
+        Mapping.Rows dbRows = fetchRows();
+        applyRows(store, dbRows);
+    }
+
+    /** Reads every table in one consistent REPEATABLE READ transaction without mutating DataStore. */
+    public synchronized Mapping.Rows fetchRows() throws SQLException {
         Mapping.Rows dbRows = new Mapping.Rows();
         Connection c = connection();
         try {
@@ -66,6 +72,11 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
             rollbackQuietly(c, e);
             throw e;
         }
+        return dbRows;
+    }
+
+    /** Applies fetched database rows into DataStore and updates the change-tracking snapshot. */
+    public synchronized void applyRows(DataStore store, Mapping.Rows dbRows) {
         Mapping.apply(store, dbRows);
         Mapping.Rows inMemory = Mapping.capture(store);
         snapshot = new Mapping.Rows();
@@ -80,7 +91,7 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
     }
 
     @Override
-    public void commit(DataStore store) {
+    public synchronized void commit(DataStore store) {
         Mapping.Rows current = Mapping.capture(store);
         if (current.equals(snapshot)) {
             return;
@@ -94,12 +105,20 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
         } catch (SQLException | RuntimeException e) {
             if (c != null) {
                 rollbackQuietly(c, e);
-                if (Messages.isDuplicatePrimaryKey(e)) {
+                if (Messages.isDuplicatePrimaryKey(e) && isConnectionUsable(c)) {
                     catchUpIds(c, store);
                 }
             }
             LOG.log(Level.WARNING, "Saving to MySQL failed; the change was rolled back", e);
             throw new PersistenceException(Messages.forUser(e, db.config()), e);
+        }
+    }
+
+    private static boolean isConnectionUsable(Connection c) {
+        try {
+            return c != null && !c.isClosed() && c.isValid(2);
+        } catch (SQLException e) {
+            return false;
         }
     }
 
@@ -122,10 +141,43 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
     }
 
     @Override
-    public void rollback(DataStore store) {
+    public synchronized void rollback(DataStore store) {
         if (!Mapping.capture(store).equals(snapshot)) {
             Mapping.apply(store, snapshot);
         }
+    }
+
+    @Override
+    public synchronized boolean sync(DataStore store) {
+        if (store.inTransaction()) {
+            return false;
+        }
+        try {
+            load(store);
+            return true;
+        } catch (SQLException e) {
+            LOG.log(Level.FINE, "Background sync from MySQL failed", e);
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized Object fetchSyncSnapshot() {
+        try {
+            return fetchRows();
+        } catch (SQLException e) {
+            LOG.log(Level.FINE, "Background fetch from MySQL failed", e);
+            return null;
+        }
+    }
+
+    @Override
+    public synchronized boolean applySyncSnapshot(DataStore store, Object rawSnapshot) {
+        if (store.inTransaction() || !(rawSnapshot instanceof Mapping.Rows dbRows)) {
+            return false;
+        }
+        applyRows(store, dbRows);
+        return true;
     }
 
     /** True when two stores hold exactly the same records, field for field (used by the tests). */
@@ -134,7 +186,7 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (connection != null) {
             try {
                 connection.close();
@@ -150,32 +202,58 @@ public final class Persistence implements UnitOfWork, AutoCloseable {
         for (int i = tables.size() - 1; i >= 0; i--) {
             Table t = tables.get(i);
             Map<Integer, List<Object>> now = after.of(t.name);
-            for (Integer id : before.of(t.name).keySet()) {
-                if (!now.containsKey(id)) {
-                    try (PreparedStatement ps = c.prepareStatement(t.deleteSql())) {
-                        ps.setInt(1, id);
-                        expectOneRow(ps.executeUpdate(), t, id);
+            PreparedStatement delPs = null;
+            try {
+                for (Integer id : before.of(t.name).keySet()) {
+                    if (!now.containsKey(id)) {
+                        if (delPs == null) {
+                            delPs = c.prepareStatement(t.deleteSql());
+                        }
+                        delPs.setInt(1, id);
+                        expectOneRow(delPs.executeUpdate(), t, id);
                     }
                 }
+            } finally {
+                closeQuietly(delPs);
             }
         }
         for (Table t : tables) {
             Map<Integer, List<Object>> was = before.of(t.name);
-            for (Map.Entry<Integer, List<Object>> e : after.of(t.name).entrySet()) {
-                List<Object> old = was.get(e.getKey());
-                if (old == null) {
-                    try (PreparedStatement ps = c.prepareStatement(t.insertSql())) {
-                        ps.setInt(1, e.getKey());
-                        t.bind(ps, 2, e.getValue());
-                        ps.executeUpdate();
-                    }
-                } else if (!old.equals(e.getValue())) {
-                    try (PreparedStatement ps = c.prepareStatement(t.updateSql())) {
-                        t.bind(ps, 1, e.getValue());
-                        ps.setInt(t.columns.size() + 1, e.getKey());
-                        expectOneRow(ps.executeUpdate(), t, e.getKey());
+            PreparedStatement insPs = null;
+            PreparedStatement updPs = null;
+            try {
+                for (Map.Entry<Integer, List<Object>> e : after.of(t.name).entrySet()) {
+                    List<Object> old = was.get(e.getKey());
+                    if (old == null) {
+                        if (insPs == null) {
+                            insPs = c.prepareStatement(t.insertSql());
+                        }
+                        insPs.setInt(1, e.getKey());
+                        t.bind(insPs, 2, e.getValue());
+                        insPs.executeUpdate();
+                    } else if (!old.equals(e.getValue())) {
+                        if (updPs == null) {
+                            updPs = c.prepareStatement(t.casUpdateSql());
+                        }
+                        t.bind(updPs, 1, e.getValue());
+                        updPs.setInt(t.columns.size() + 1, e.getKey());
+                        t.bind(updPs, t.columns.size() + 2, old);
+                        expectOneRow(updPs.executeUpdate(), t, e.getKey());
                     }
                 }
+            } finally {
+                closeQuietly(insPs);
+                closeQuietly(updPs);
+            }
+        }
+    }
+
+    private static void closeQuietly(PreparedStatement ps) {
+        if (ps != null) {
+            try {
+                ps.close();
+            } catch (SQLException e) {
+                LOG.log(Level.FINE, "closing prepared statement", e);
             }
         }
     }

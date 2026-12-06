@@ -28,9 +28,7 @@ public class ServiceAreaForm extends FormPanel {
         district.setSelectedItem(edit ? existing.getDistrict() : ServiceArea.DISTRICTS[0]);
         distance = addField("Distance from Hub (km)", Fields.text(edit ? Format.number(existing.getDistanceKm()) : ""), true, 1,
                 "Current delivery limit: " + Format.km(maxDistanceKm));
-        active = new JCheckBox("Accept deliveries to this barangay");
-        active.setOpaque(false);
-        active.setSelected(!edit || existing.isActive());
+        active = Fields.checkBox("Accept deliveries to this barangay", !edit || existing.isActive());
         addField("Active", active, false, 2, null);
     }
 

@@ -25,20 +25,32 @@ import java.util.Optional;
 public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
 
     private final DataStore store;
-    private java.util.function.Supplier<User> currentUser = () -> null;
+    private final RoleGuard guard = new RoleGuard();
 
     public DeliveryService(DataStore store) {
         this.store = store;
     }
 
-    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
-        this.currentUser = provider == null ? () -> null : provider;
+    void configureGuard(java.util.function.Supplier<User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
     /** Administrators oversee deliveries; suppliers assign riders and riders update them. */
     private void requireNotAdmin() throws ValidationException {
-        Validators.require(!(currentUser.get() instanceof Administrator),
+        Validators.require(!(guard.current() instanceof Administrator),
                 "Administrators cannot schedule, change, or delete deliveries. Suppliers assign riders and riders update deliveries.");
+    }
+
+    private static boolean hasSupplierProduct(Order o, Supplier supplier) {
+        if (o == null || supplier == null) {
+            return false;
+        }
+        for (OrderItem it : o.getItems()) {
+            if (it.getProduct() != null && it.getProduct().getSupplier() == supplier) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private DeliverySettings settings() {
@@ -164,8 +176,9 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
                 o.setStatus(OrderStatus.OUT_FOR_DELIVERY);
                 break;
             case DELIVERED:
-                if (o.getStatus() != OrderStatus.COMPLETED) {
-                    o.setStatus(OrderStatus.DELIVERED);
+                o.setStatus(OrderStatus.COMPLETED);
+                if (o.getCustomer() != null) {
+                    o.getCustomer().resetConsecutiveCancellations();
                 }
                 break;
             case PENDING:
@@ -195,6 +208,13 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
         return Tx.run(store, () -> {
             Validators.require(draft != null, "No delivery data was provided.");
             Order o = Validators.requireSelected(draft.getOrder(), "the order to deliver");
+            User u = guard.current();
+            if (u != null) {
+                Validators.require(u instanceof Supplier, "Only Suppliers can schedule deliveries.");
+                Validators.require(hasSupplierProduct(o, (Supplier) u), o.getCode() + " has none of your products.");
+            } else {
+                Validators.require(!guard.isStrictSession(), "Sign in as a supplier to schedule deliveries.");
+            }
             Validators.require(store.orders().exists(o.getId()), "The selected order no longer exists.");
             Validators.require(o.getDelivery() == null, o.getCode() + " already has a delivery record ("
                     + (o.getDelivery() == null ? "" : o.getDelivery().getCode()) + ").");
@@ -231,9 +251,30 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
 
     @Override
     public Delivery update(int id, DeliveryDraft draft) throws ValidationException {
-        requireNotAdmin(); // also covers riderUpdate, which saves through update
+        requireNotAdmin();
         return Tx.run(store, () -> {
             Delivery d = require(id);
+            User u = guard.current();
+            if (u instanceof com.javarice.gwds.model.Customer) {
+                throw new ValidationException("Clients cannot update deliveries.");
+            } else if (u instanceof Rider) {
+                Validators.require(d.getRider() != null && d.getRider().getId() == u.getId(),
+                        d.getCode() + " is not assigned to you.");
+                Validators.require(draft != null && draft.getRider() != null && draft.getRider().getId() == u.getId(),
+                        "Riders cannot reassign deliveries.");
+                return riderUpdateInternal((Rider) u, d, draft.getStatus(), null);
+            } else if (u instanceof Supplier) {
+                Validators.require(hasSupplierProduct(d.getOrder(), (Supplier) u),
+                        d.getOrder().getCode() + " has none of your products.");
+            } else {
+                Validators.require(!guard.isStrictSession(), "Sign in to update deliveries.");
+            }
+            return updateInternal(d, draft);
+        });
+    }
+
+    private Delivery updateInternal(Delivery d, DeliveryDraft draft) throws ValidationException {
+        return Tx.run(store, () -> {
             Validators.require(draft != null, "No delivery data was provided.");
             Order o = d.getOrder();
             Validators.requireSelected(draft.getStatus(), "a delivery status");
@@ -271,15 +312,30 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
     public Delivery updateStatus(int id, DeliveryStatus status) throws ValidationException {
         requireNotAdmin();
         return Tx.run(store, () -> {
-            DeliveryDraft draft = DeliveryDraft.from(require(id));
+            Delivery d = require(id);
+            User u = guard.current();
+            if (u instanceof com.javarice.gwds.model.Customer) {
+                throw new ValidationException("Clients cannot update delivery status.");
+            } else if (u instanceof Rider) {
+                return riderUpdateInternal((Rider) u, d, status, null);
+            } else if (u instanceof Supplier) {
+                Validators.require(hasSupplierProduct(d.getOrder(), (Supplier) u),
+                        d.getOrder().getCode() + " has none of your products.");
+            } else {
+                Validators.require(!guard.isStrictSession(), "Sign in to update delivery status.");
+            }
+            DeliveryDraft draft = DeliveryDraft.from(d);
             draft.setStatus(status);
-            return update(id, draft);
+            return updateInternal(d, draft);
         });
     }
 
     @Override
     public void delete(int id) throws ValidationException {
         requireNotAdmin();
+        if (guard.current() != null || guard.isStrictSession()) {
+            throw new ValidationException("Deliveries cannot be deleted by user accounts.");
+        }
         Tx.run(store, () -> {
             Delivery d = require(id);
             Validators.require(d.getStatus() != DeliveryStatus.OUT_FOR_DELIVERY,
@@ -316,46 +372,72 @@ public class DeliveryService implements CrudService<Delivery, DeliveryDraft> {
      * rider can never touch a delivery assigned to someone else.
      */
     public Delivery riderUpdate(Rider rider, int deliveryId, DeliveryStatus target) throws ValidationException {
+        return riderUpdate(rider, deliveryId, target, null);
+    }
+
+    /**
+     * Rider: moves one of their own deliveries along, optionally appending a Proof-of-Delivery
+     * note or failure reason into dispatch details.
+     */
+    public Delivery riderUpdate(Rider rider, int deliveryId, DeliveryStatus target, String note) throws ValidationException {
         return Tx.run(store, () -> {
-            Delivery d = require(deliveryId);
-            Validators.require(rider != null && d.getRider() == rider, d.getCode() + " is not assigned to you.");
-            boolean allowed = (d.getStatus() == DeliveryStatus.PENDING && target == DeliveryStatus.OUT_FOR_DELIVERY)
-                    || (d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY
-                        && (target == DeliveryStatus.DELIVERED || target == DeliveryStatus.FAILED));
-            Validators.require(allowed, d.getCode() + " is " + d.getStatus() + " and cannot be marked " + target + ".");
-            if (target == DeliveryStatus.OUT_FOR_DELIVERY) {
-                Order o = d.getOrder();
-                Validators.require(o.getStatus() == OrderStatus.PREPARING,
-                        o.getCode() + " is " + o.getStatus() + ". Its supplier must prepare it before it goes out.");
-            }
-            DeliveryDraft draft = DeliveryDraft.from(d);
-            draft.setStatus(target);
-            return update(deliveryId, draft); // same rules and order sync as the admin's edit
+            guard.requireRider(rider,
+                    "Only Riders can update delivery progress.",
+                    "You can only update deliveries assigned to you.");
+            return riderUpdateInternal(rider, require(deliveryId), target, note);
         });
     }
 
-    /** Supplier: assigns an active rider to a delivery whose order contains this supplier's products. */
+    private Delivery riderUpdateInternal(Rider rider, Delivery d, DeliveryStatus target, String note) throws ValidationException {
+        Validators.require(rider != null && d.getRider() == rider, d.getCode() + " is not assigned to you.");
+        boolean allowed = (d.getStatus() == DeliveryStatus.PENDING && target == DeliveryStatus.OUT_FOR_DELIVERY)
+                || (d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY
+                    && (target == DeliveryStatus.DELIVERED || target == DeliveryStatus.FAILED));
+        Validators.require(allowed, d.getCode() + " is " + d.getStatus() + " and cannot be marked " + target + ".");
+        if (target == DeliveryStatus.OUT_FOR_DELIVERY) {
+            Order o = d.getOrder();
+            Validators.require(o.getStatus() == OrderStatus.PREPARING,
+                    o.getCode() + " is " + o.getStatus() + ". Its supplier must prepare it before it goes out.");
+        }
+        DeliveryDraft draft = DeliveryDraft.from(d);
+        draft.setStatus(target);
+        if (note != null && !note.isBlank()) {
+            String base = d.getRider() != null ? d.getRider().dispatchLabel() : draft.getDispatchDetails();
+            String tag = target == DeliveryStatus.FAILED ? "Failed: " : "POD: ";
+            draft.setDispatchDetails(trimTo(base + " | " + tag + note.trim(), 120));
+        }
+        return updateInternal(d, draft);
+    }
+
+    /** Supplier: assigns an active rider to a pending or failed/returned delivery for re-dispatch. */
     public Delivery assignRider(Supplier supplier, int deliveryId, Rider rider) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireSupplier(supplier,
+                    "Only Suppliers can assign riders to deliveries.",
+                    "You can only assign riders to orders with your products.");
             Delivery d = require(deliveryId);
             Validators.require(supplier != null, "Sign in as a supplier to assign a rider.");
-            boolean hasSupplierProduct = false;
-            for (OrderItem it : d.getOrder().getItems()) {
-                if (it.getProduct() != null && it.getProduct().getSupplier() == supplier) {
-                    hasSupplierProduct = true;
-                    break;
-                }
-            }
-            Validators.require(hasSupplierProduct, d.getOrder().getCode() + " has none of your products.");
-            Validators.require(d.getStatus() == DeliveryStatus.PENDING,
-                    d.getCode() + " is " + d.getStatus() + "; riders can only be assigned while Pending Dispatch.");
+            Validators.require(hasSupplierProduct(d.getOrder(), supplier), d.getOrder().getCode() + " has none of your products.");
+            Validators.require(d.getStatus() == DeliveryStatus.PENDING || d.getStatus() == DeliveryStatus.FAILED,
+                    d.getCode() + " is " + d.getStatus() + "; riders can only be assigned while Pending Dispatch or Failed / Returned.");
             Rider chosen = Validators.requireSelected(rider, "an active rider");
             checkRider(chosen);
             d.setRider(chosen);
-            d.setDispatchDetails(chosen.dispatchLabel());
+            d.setDispatchDetails(trimTo(chosen.dispatchLabel(), 120));
+            if (d.getStatus() == DeliveryStatus.FAILED) {
+                d.setStatus(DeliveryStatus.PENDING);
+            }
             d.setLastUpdated(LocalDateTime.now());
             return d;
         });
+    }
+
+    private static String trimTo(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        String t = text.trim();
+        return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 
     /** A rider on a delivery must still exist and be active; null means no rider yet. */

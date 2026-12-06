@@ -27,9 +27,14 @@ import java.util.Objects;
 public class ChatService {
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
 
     public ChatService(DataStore store) {
         this.store = store;
+    }
+
+    void configureGuard(java.util.function.Supplier<User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
     /** True only when {@code a} and {@code b} are distinct users in one of the four permitted pairs. */
@@ -80,7 +85,7 @@ public class ChatService {
         }
         List<User> list = new ArrayList<>();
         for (User u : store.allUsers()) {
-            if (canContact(self, u)) {
+            if (canContact(self, u) && !"Walk-in Customer".equalsIgnoreCase(u.getFullName())) {
                 list.add(u);
             }
         }
@@ -125,6 +130,7 @@ public class ChatService {
 
     /** Chronological message history between {@code self} and {@code peer}. */
     public List<ChatMessage> conversation(User self, User peer) throws ValidationException {
+        guard.requireSelf(self, "You can only view your own chat conversations.");
         requireAllowedPair(self, peer);
         List<ChatMessage> out = new ArrayList<>();
         for (ChatMessage m : store.chatMessages().findAll()) {
@@ -182,6 +188,7 @@ public class ChatService {
 
     /** Marks incoming unread messages from {@code peer} to {@code reader} as read. */
     public int markConversationRead(User reader, User peer) throws ValidationException {
+        guard.requireSelf(reader, "You can only mark your own messages as read.");
         if (reader == null || peer == null || !canContact(reader, peer)) {
             return 0;
         }
@@ -205,6 +212,7 @@ public class ChatService {
     }
 
     public ChatMessage sendAt(User sender, User recipient, String body, LocalDateTime timestamp) throws ValidationException {
+        guard.requireSelf(sender, "You can only send chat messages from your own signed-in account.");
         requireAllowedPair(sender, recipient);
         String clean = Validators.requireText(body, "Message", 1000);
         return Tx.run(store, () -> {

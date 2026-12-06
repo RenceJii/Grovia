@@ -16,12 +16,14 @@ import com.javarice.gwds.model.Delivery;
 import com.javarice.gwds.model.DeliverySettings;
 import com.javarice.gwds.model.DeliveryStatus;
 import com.javarice.gwds.model.FulfillmentType;
+import com.javarice.gwds.model.IssueReport;
 import com.javarice.gwds.model.MembershipStatus;
 import com.javarice.gwds.model.MembershipTier;
 import com.javarice.gwds.model.Order;
 import com.javarice.gwds.model.OrderItem;
 import com.javarice.gwds.model.OrderStatus;
 import com.javarice.gwds.model.Product;
+import com.javarice.gwds.model.ReportStatus;
 import com.javarice.gwds.model.RestockTransaction;
 import com.javarice.gwds.model.Rider;
 import com.javarice.gwds.model.RiderStatus;
@@ -89,6 +91,9 @@ final class Mapping {
                     "supplier_id", INT, "category", TEXT, "description", TEXT, "amount", DECIMAL, "expense_date", DATE),
             new Table("chat_messages", "message_id",
                     "sender_id", INT, "recipient_id", INT, "body", TEXT, "sent_at", DATETIME, "is_read", BOOL),
+            new Table("issue_reports", "report_id",
+                    "reporter_id", INT, "category", TEXT, "subject", TEXT, "description", TEXT, "status", TEXT,
+                    "submitted_at", DATETIME, "admin_feedback", TEXT, "responded_by", INT, "responded_at", DATETIME),
             new Table("delivery_settings", "settings_id",
                     "base_fee", DECIMAL, "rate_per_km", DECIMAL, "max_distance_km", DECIMAL,
                     "member_delivery_discount_percent", DECIMAL));
@@ -175,6 +180,11 @@ final class Mapping {
         for (ChatMessage cm : s.chatMessages().findAll()) {
             rows.of("chat_messages").put(cm.getId(), row(idOf(cm.getSender()), idOf(cm.getRecipient()),
                     text(cm.getBody()), seconds(cm.getSentAt()), cm.isRead()));
+        }
+        for (IssueReport ir : s.issueReports().findAll()) {
+            rows.of("issue_reports").put(ir.getId(), row(idOf(ir.getReporter()), text(ir.getCategory()),
+                    text(ir.getSubject()), text(ir.getDescription()), name(ir.getStatus()), seconds(ir.getSubmittedAt()),
+                    text(ir.getFeedback()), idOf(ir.getRespondedBy()), seconds(ir.getRespondedAt())));
         }
         DeliverySettings st = s.deliverySettings();
         rows.of("delivery_settings").put(1, row(money(st.getBaseFee()), money(st.getRatePerKm()),
@@ -334,6 +344,18 @@ final class Mapping {
             cm.setSentAt((LocalDateTime) r.get(3));
             cm.setRead(Boolean.TRUE.equals(r.get(4)));
         });
+
+        sync(s.issueReports(), rows.of("issue_reports"), IssueReport::new, (ir, r) -> {
+            ir.setReporter(findUser(s, r.get(0), "reporter"));
+            ir.setCategory(str(r.get(1)));
+            ir.setSubject(str(r.get(2)));
+            ir.setDescription(str(r.get(3)));
+            ir.setStatus(ReportStatus.valueOf(str(r.get(4))));
+            ir.setSubmittedAt((LocalDateTime) r.get(5));
+            ir.setFeedback(str(r.get(6)));
+            ir.setRespondedBy(r.get(7) == null ? null : findUser(s, r.get(7), "responder"));
+            ir.setRespondedAt((LocalDateTime) r.get(8));
+        });
     }
 
     /** Moves the id sequence that feeds {@code table} past {@code maxId}. */
@@ -348,6 +370,7 @@ final class Mapping {
             case "restock_transactions" -> s.restocks().advanceIdsPast(maxId);
             case "supplier_expenses" -> s.supplierExpenses().advanceIdsPast(maxId);
             case "chat_messages" -> s.chatMessages().advanceIdsPast(maxId);
+            case "issue_reports" -> s.issueReports().advanceIdsPast(maxId);
             default -> {
                 // role tables share users' ids; delivery_settings is a single row
             }

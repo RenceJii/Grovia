@@ -44,12 +44,13 @@ public class CustomerController extends ModuleController<Customer> {
     @Override
     public List<Column<Customer>> columns() {
         return List.of(
-                Column.of("ID", Column.Kind.INTEGER, 60, Customer::getId),
-                Column.text("Full Name", 170, Customer::getFullName),
-                Column.text("Business", 170, c -> Format.orDash(c.getBusinessName())),
+                Column.of("ID", Column.Kind.ID, 60, Customer::getId),
+                Column.text("Full Name", 165, Customer::getFullName),
+                Column.text("Business", 160, c -> Format.orDash(c.getBusinessName())),
                 Column.text("Contact", 115, Customer::getContactNumber),
                 Column.text("Barangay", 110, c -> c.getBarangay() == null ? "" : c.getBarangay().getBarangay()),
-                Column.of("Membership", Column.Kind.STATUS, 150, c -> c.getMembershipStatus().toString()),
+                Column.of("Tier", Column.Kind.STATUS, 95, c -> c.getMembershipTier().toString()),
+                Column.of("Membership", Column.Kind.STATUS, 145, c -> c.getMembershipStatus().toString()),
                 Column.of("Registered", Column.Kind.DATE, 110, Customer::getRegisteredOn));
     }
 
@@ -151,30 +152,47 @@ public class CustomerController extends ModuleController<Customer> {
     private String warnClient(Window owner, Customer c) throws ValidationException {
         String defaultMsg = "Notice: Your account has " + c.getConsecutiveCancellations()
                 + " consecutive cancelled orders. Repeated cancellations may restrict ordering privileges.";
-        String msg = javax.swing.JOptionPane.showInputDialog(owner,
-                "Send Admin Warning Notice to " + c.getFullName() + ":", defaultMsg);
-        if (msg == null) {
-            return null;
-        }
-        services.customers.sendWarningNotice(c.getId(), services.administrators.currentAdministrator(), msg);
-        return "Warning notice sent to " + c.getFullName() + ".";
+        com.javarice.gwds.ui.components.FormPanel form = new com.javarice.gwds.ui.components.FormPanel(1);
+        javax.swing.JTextArea area = com.javarice.gwds.ui.components.Fields.area(defaultMsg, 4);
+        form.addField("Warning Message", area, true);
+        com.javarice.gwds.ui.components.FormDialog dialog = new com.javarice.gwds.ui.components.FormDialog(
+                owner, "Send Admin Warning Notice",
+                "Send a formal cancellation warning notice to " + c.getFullName() + ".",
+                form, "Send Warning");
+        dialog.setAsync(savesToDatabase());
+        dialog.setSaveAction(() -> {
+            String msg = area.getText().trim();
+            if (msg.isEmpty()) {
+                throw new ValidationException("Warning message is required.");
+            }
+            services.customers.sendWarningNotice(c.getId(), services.administrators.currentAdministrator(), msg);
+        });
+        return dialog.open() ? "Warning notice sent to " + c.getFullName() + "." : null;
     }
 
     private String approve(Window owner, Customer c) throws ValidationException {
+        String targetTier = c.isPendingUpgrade() && c.getPendingUpgradeTier() != null
+                ? " (" + c.getMembershipTier() + " → " + c.getPendingUpgradeTier() + " upgrade)"
+                : " (" + c.getMembershipTier() + " tier)";
         if (!Dialogs.confirm(owner, "Approve Membership", "Approve the membership application of " + c.getFullName()
-                + "?\n\nDocuments: " + Format.orDash(c.getMembershipDocuments())
-                + "\n\nThe customer will receive member discounts and delivery discounts.", "Approve")) {
+                + targetTier + "?\n\nDocuments: " + Format.orDash(c.getDisplayMembershipDocuments())
+                + "\n\nThe client will receive member discounts and delivery discounts.", "Approve")) {
             return null;
         }
         services.customers.approveMembership(c.getId(), services.administrators.currentAdministrator());
-        return c.getFullName() + " is now a member. Notification sent to " + c.getEmail() + ".";
+        return c.getFullName() + " is now an approved " + c.getMembershipTier() + " member.";
     }
 
     private String deny(Window owner, Customer c) throws ValidationException {
-        if (!Dialogs.confirm(owner, "Deny Membership", "Deny the membership application of " + c.getFullName() + "?", "Deny")) {
+        String detail = c.isPendingUpgrade()
+                ? "Decline the tier upgrade request of " + c.getFullName() + "? Their existing approved membership will remain active."
+                : "Deny the membership application of " + c.getFullName() + "?";
+        if (!Dialogs.confirm(owner, "Deny Membership", detail, "Deny")) {
             return null;
         }
         services.customers.denyMembership(c.getId(), services.administrators.currentAdministrator());
-        return "Membership application of " + c.getFullName() + " was denied. Notification sent to " + c.getEmail() + ".";
+        return c.getMembershipStatus() == MembershipStatus.APPROVED
+                ? "Tier upgrade request for " + c.getFullName() + " was declined; existing membership preserved."
+                : "Membership application of " + c.getFullName() + " was denied.";
     }
 }

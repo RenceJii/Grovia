@@ -44,7 +44,8 @@ public class RestockController extends ModuleController<RestockTransaction> {
         return List.of(
                 Column.text("Restock No.", 100, RestockTransaction::getCode),
                 Column.of("Date", Column.Kind.DATE, 105, RestockTransaction::getRestockDate),
-                Column.text("Product", 180, r -> r.getProduct().getName()),
+                Column.withIcon("Product", 220, r -> r.getProduct().getName(),
+                        r -> com.javarice.gwds.ui.components.ProductImages.thumb(r.getProduct().getName(), 30)),
                 Column.text("Supplier", 200, r -> r.getSupplier().getCompanyName()),
                 Column.of("Qty Added", Column.Kind.INTEGER, 85, RestockTransaction::getQuantityAdded),
                 Column.of("Unit Cost", Column.Kind.CURRENCY, 100, RestockTransaction::getUnitCost),
@@ -85,6 +86,7 @@ public class RestockController extends ModuleController<RestockTransaction> {
     @Override
     public RecordDetails details(RestockTransaction r) {
         return new RecordDetails(r.getCode(), Format.date(r.getRestockDate()), null)
+                .image(com.javarice.gwds.ui.components.ProductImages.icon(r.getProduct().getName(), 96))
                 .field("Product", r.getProduct().getName() + " (" + r.getProduct().getUnit() + ")")
                 .field("Supplier", r.getSupplier().getCompanyName())
                 .field("Quantity added", String.valueOf(r.getQuantityAdded()))

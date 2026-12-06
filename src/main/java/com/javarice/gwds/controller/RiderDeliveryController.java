@@ -24,12 +24,19 @@ public class RiderDeliveryController extends DeliveryController {
     public static final String FILTER_ALL = "All statuses";
 
     private final Rider rider;
+    private final java.util.function.BiConsumer<com.javarice.gwds.model.User, String> onMessageUser;
     private String viewFilter = FILTER_ACTIVE;
     private Runnable onDeliveriesChanged;
 
     public RiderDeliveryController(Services services, Rider rider) {
+        this(services, rider, null);
+    }
+
+    public RiderDeliveryController(Services services, Rider rider,
+                                   java.util.function.BiConsumer<com.javarice.gwds.model.User, String> onMessageUser) {
         super(services);
         this.rider = rider;
+        this.onMessageUser = onMessageUser;
     }
 
     public void setViewFilter(String viewFilter) {
@@ -88,13 +95,15 @@ public class RiderDeliveryController extends DeliveryController {
     @Override
     public List<Column<Delivery>> columns() {
         return List.of(
-                Column.text("Delivery No.", 100, Delivery::getCode),
-                Column.text("Order", 95, d -> d.getOrder().getCode()),
-                Column.text("Client", 160, d -> d.getOrder().getCustomer().getFullName()),
-                Column.text("Contact", 120, d -> d.getOrder().getCustomer().getContactNumber()),
+                Column.text("Delivery No.", 95, Delivery::getCode),
+                Column.text("Order No.", 90, d -> d.getOrder().getCode()),
+                Column.withIcon("Products", 200, d -> OrderController.itemsSummary(d.getOrder().getItems()),
+                        d -> com.javarice.gwds.ui.components.ProductImages.orderThumb(d.getOrder().getItems(), 30)),
+                Column.text("Client", 145, d -> d.getOrder().getCustomer().getFullName()),
+                Column.text("Contact", 115, d -> d.getOrder().getCustomer().getContactNumber()),
                 Column.text("Barangay", 120, Delivery::getBarangay),
                 Column.text("Address", 190, Delivery::getAddress),
-                Column.of("Order", Column.Kind.STATUS, 120, d -> d.getOrder().getStatus().toString()),
+                Column.of("Order Status", Column.Kind.STATUS, 120, d -> d.getOrder().getStatus().toString()),
                 Column.of("Delivery", Column.Kind.STATUS, 140, d -> d.getStatus().toString()));
     }
 
@@ -140,36 +149,72 @@ public class RiderDeliveryController extends DeliveryController {
         return null;
     }
 
+    private void notifyDeliveriesChanged() {
+        if (onDeliveriesChanged != null) {
+            if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+                onDeliveriesChanged.run();
+            } else {
+                javax.swing.SwingUtilities.invokeLater(onDeliveriesChanged);
+            }
+        }
+    }
+
     @Override
     public List<ExtraAction<Delivery>> extraActions() {
-        return List.of(
-                new ExtraAction<>("Out for Delivery", AppButton.Variant.PRIMARY,
-                        d -> d.getStatus() == DeliveryStatus.PENDING && d.getOrder().getStatus() == OrderStatus.PREPARING,
-                        (owner, d) -> {
-                            services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.OUT_FOR_DELIVERY);
-                            return d.getCode() + " is out for delivery to " + d.getBarangay() + ".";
-                        }),
-                new ExtraAction<>("Mark Delivered", AppButton.Variant.SECONDARY,
-                        d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
-                        (owner, d) -> {
-                            services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.DELIVERED);
-                            if (onDeliveriesChanged != null) {
-                                onDeliveriesChanged.run();
-                            }
-                            return d.getCode() + " was delivered.";
-                        }),
-                new ExtraAction<>("Mark Failed", AppButton.Variant.DANGER,
-                        d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
-                        (owner, d) -> {
-                            if (!Dialogs.confirm(owner, "Mark Failed", "Mark " + d.getCode()
-                                    + " as Failed / Returned? Grovia will follow up with the client.", "Mark Failed")) {
-                                return null;
-                            }
-                            services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.FAILED);
-                            if (onDeliveriesChanged != null) {
-                                onDeliveriesChanged.run();
-                            }
-                            return d.getCode() + " was marked Failed / Returned.";
-                        }));
+        List<ExtraAction<Delivery>> actions = new ArrayList<>();
+        actions.add(ExtraAction.async("Out for Delivery", AppButton.Variant.PRIMARY,
+                d -> d.getStatus() == DeliveryStatus.PENDING && d.getOrder().getStatus() == OrderStatus.PREPARING,
+                (owner, d) -> {
+                    services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.OUT_FOR_DELIVERY);
+                    return d.getCode() + " is out for delivery to " + d.getBarangay() + ".";
+                }));
+        actions.add(ExtraAction.async("Mark Delivered", AppButton.Variant.SECONDARY,
+                d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
+                (owner, d) -> {
+                    services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.DELIVERED, "Delivered by " + rider.getFullName());
+                    notifyDeliveriesChanged();
+                    return d.getCode() + " was delivered and the order is now Completed.";
+                }));
+        actions.add(new ExtraAction<>("Mark Failed", AppButton.Variant.DANGER,
+                d -> d.getStatus() == DeliveryStatus.OUT_FOR_DELIVERY,
+                (owner, d) -> {
+                    com.javarice.gwds.ui.components.FormPanel form = new com.javarice.gwds.ui.components.FormPanel(1);
+                    javax.swing.JComboBox<String> reasonBox = form.addField("Failure Reason",
+                            com.javarice.gwds.ui.components.Fields.combo(List.of(
+                                    "Client unavailable / store closed",
+                                    "Wrong or unreachable address",
+                                    "Client refused delivery",
+                                    "Vehicle / weather disruption",
+                                    "Other")), true);
+                    javax.swing.JTextField note = form.addField("Additional Note (Optional)",
+                            com.javarice.gwds.ui.components.Fields.text(""), false);
+                    com.javarice.gwds.ui.components.FormDialog dlg = new com.javarice.gwds.ui.components.FormDialog(
+                            owner, "Report Failed Delivery " + d.getCode(),
+                            "Record why this drop could not be completed. Supplier & Admin will be alerted.",
+                            form, "Mark Failed");
+                    dlg.setAsync(savesToDatabase());
+                    dlg.setSaveAction(() -> {
+                        String reason = String.valueOf(reasonBox.getSelectedItem());
+                        String extra = note.getText().trim();
+                        String full = extra.isEmpty() ? reason : reason + " — " + extra;
+                        services.deliveries.riderUpdate(rider, d.getId(), DeliveryStatus.FAILED, full);
+                    });
+                    if (!dlg.open()) {
+                        return null;
+                    }
+                    notifyDeliveriesChanged();
+                    return d.getCode() + " was marked Failed / Returned.";
+                }));
+        if (onMessageUser != null) {
+            actions.add(new ExtraAction<>("Message Client", AppButton.Variant.SECONDARY,
+                    d -> d.getOrder() != null && d.getOrder().getCustomer() != null
+                            && !"Walk-in Customer".equalsIgnoreCase(d.getOrder().getCustomer().getFullName()),
+                    (owner, d) -> {
+                        onMessageUser.accept(d.getOrder().getCustomer(), "Regarding delivery " + d.getCode()
+                                + " (" + d.getOrder().getCode() + "): ");
+                        return null;
+                    }));
+        }
+        return actions;
     }
 }

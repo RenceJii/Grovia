@@ -26,4 +26,19 @@ public interface UnitOfWork {
 
     /** Undoes every in-memory change made since the last commit. */
     void rollback(DataStore store);
+
+    /** Reloads committed database rows into the store when backed by MySQL. */
+    default boolean sync(DataStore store) {
+        return false;
+    }
+
+    /** Phase 1 (off EDT): reads committed database rows without touching in-memory domain objects. */
+    default Object fetchSyncSnapshot() {
+        return null;
+    }
+
+    /** Phase 2 (on EDT): applies a previously fetched snapshot into the store atomically. */
+    default boolean applySyncSnapshot(DataStore store, Object snapshot) {
+        return false;
+    }
 }

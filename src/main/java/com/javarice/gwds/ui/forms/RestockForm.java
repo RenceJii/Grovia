@@ -33,10 +33,14 @@ public class RestockForm extends FormPanel {
     private final JLabel costPreview = new JLabel();
 
     public RestockForm(Services services, RestockTransaction existing) {
-        this(services, existing, null);
+        this(services, existing, null, null);
     }
 
     public RestockForm(Services services, RestockTransaction existing, Supplier supplierScope) {
+        this(services, existing, supplierScope, null);
+    }
+
+    public RestockForm(Services services, RestockTransaction existing, Supplier supplierScope, Product preselect) {
         super(2);
         boolean edit = existing != null;
         java.util.List<Product> products = supplierScope != null
@@ -58,11 +62,24 @@ public class RestockForm extends FormPanel {
         if (edit) {
             product.setSelectedItem(existing.getProduct());
             product.setEnabled(false);
+        } else if (preselect != null) {
+            product.setSelectedItem(preselect);
         } else {
             product.setSelectedIndex(-1);
         }
+        String suggestedCost = edit ? Format.number(existing.getUnitCost()) : lastUnitCost(services, preselect);
         quantity = addField("Quantity Received", Fields.text(edit ? String.valueOf(existing.getQuantityAdded()) : ""), true);
-        unitCost = addField("Unit Cost (₱)", Fields.text(edit ? Format.number(existing.getUnitCost()) : ""), true);
+        unitCost = addField("Unit Cost (₱)", Fields.text(suggestedCost), true);
+        if (!edit) {
+            product.addActionListener(e -> {
+                if (unitCost.getText().trim().isEmpty()) {
+                    String last = lastUnitCost(services, (Product) product.getSelectedItem());
+                    if (!last.isEmpty()) {
+                        unitCost.setText(last);
+                    }
+                }
+            });
+        }
         date = addField("Restock Date", Fields.text((edit ? existing.getRestockDate() : LocalDate.now()).toString()), true, 1,
                 "YYYY-MM-DD, not in the future");
         remarks = addField("Remarks", Fields.text(edit ? existing.getRemarks() : ""), false);
@@ -88,6 +105,19 @@ public class RestockForm extends FormPanel {
         quantity.getDocument().addDocumentListener(l);
         unitCost.getDocument().addDocumentListener(l);
         updatePreview();
+    }
+
+    private static String lastUnitCost(Services services, Product p) {
+        if (p == null) {
+            return "";
+        }
+        RestockTransaction latest = null;
+        for (RestockTransaction r : services.restocks.findAll()) {
+            if (r.getProduct() == p && (latest == null || r.getRestockDate().isAfter(latest.getRestockDate()))) {
+                latest = r;
+            }
+        }
+        return latest == null ? "" : Format.number(latest.getUnitCost());
     }
 
     private void updatePreview() {

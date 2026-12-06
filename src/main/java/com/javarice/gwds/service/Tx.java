@@ -23,22 +23,24 @@ final class Tx {
     }
 
     static <T> T run(DataStore store, Work<T> work) throws ValidationException {
-        if (store.inTransaction()) {
-            return work.run();
-        }
-        store.beginTransaction();
-        try {
-            T result = work.run();
-            store.commit();
-            return result;
-        } catch (PersistenceException e) {
-            rollback(store, e);
-            throw new ValidationException(e.getMessage());
-        } catch (ValidationException | RuntimeException e) {
-            rollback(store, e);
-            throw e;
-        } finally {
-            store.endTransaction();
+        synchronized (store) {
+            if (store.inTransaction()) {
+                return work.run();
+            }
+            store.beginTransaction();
+            try {
+                T result = work.run();
+                store.commit();
+                return result;
+            } catch (PersistenceException e) {
+                rollback(store, e);
+                throw new ValidationException(e.getMessage());
+            } catch (ValidationException | RuntimeException e) {
+                rollback(store, e);
+                throw e;
+            } finally {
+                store.endTransaction();
+            }
         }
     }
 

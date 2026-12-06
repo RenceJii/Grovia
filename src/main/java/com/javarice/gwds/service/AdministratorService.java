@@ -12,15 +12,21 @@ import java.util.Optional;
 public class AdministratorService implements CrudService<Administrator, Administrator> {
 
     private final DataStore store;
+    private final RoleGuard guard = new RoleGuard();
     private Administrator acting;
 
     public AdministratorService(DataStore store) {
         this.store = store;
     }
 
+    void configureGuard(java.util.function.Supplier<com.javarice.gwds.model.User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
+    }
+
     @Override
     public Administrator create(Administrator draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can create administrator accounts.");
             validate(draft, -1);
             return store.administrators().insert(draft);
         });
@@ -61,6 +67,7 @@ public class AdministratorService implements CrudService<Administrator, Administ
     @Override
     public Administrator update(int id, Administrator draft) throws ValidationException {
         return Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can update administrator accounts.");
             Administrator a = require(id);
             validate(draft, id);
             if (Administrator.SUPER_ADMIN.equals(a.getAdminLevel()) && !Administrator.SUPER_ADMIN.equals(draft.getAdminLevel())) {
@@ -77,6 +84,7 @@ public class AdministratorService implements CrudService<Administrator, Administ
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
+            guard.requireAdmin("Only administrators can delete administrator accounts.");
             Administrator a = require(id);
             Validators.require(store.administrators().count() > 1, "The last administrator account cannot be deleted.");
             if (Administrator.SUPER_ADMIN.equals(a.getAdminLevel())) {

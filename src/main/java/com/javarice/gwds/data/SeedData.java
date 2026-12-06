@@ -46,6 +46,7 @@ public final class SeedData {
             loadOrders(s, p, c, areas, r);
             loadRestocks(s, p);
             loadChatMessages(s, admin, sup.get("ongkinking"), c.get("carmela"), r.get("ben"));
+            loadReports(s, admin, c.get("carmela"), r.get("ben"));
         } catch (ValidationException e) {
             throw new IllegalStateException("Sample data is invalid: " + e.getMessage(), e);
         }
@@ -78,7 +79,9 @@ public final class SeedData {
     private static Administrator loadAdmins(Services s) throws ValidationException {
         Administrator first = admin(s, "RenceJii", "rencejii@grovia.ph", Administrator.SUPER_ADMIN);
         // the demo sign-in shown on the login screen belongs to the Super Admin
-        first.setCredentials(AuthService.DEMO_USERNAME, AuthService.DEMO_PASSWORD);
+        if (seedDemoLoginsEnabled()) {
+            first.setCredentials(AuthService.DEMO_USERNAME, AuthService.DEMO_PASSWORD);
+        }
         admin(s, "Jose Reyes", "jose.reyes@grovia.ph", Administrator.MANAGER);
         admin(s, "Ana Villanueva", "ana.villanueva@grovia.ph", Administrator.STAFF);
         admin(s, "Philippe Polancos", "philippe.polancos@grovia.ph", Administrator.MANAGER);
@@ -216,8 +219,15 @@ public final class SeedData {
         return s.riders.create(r);
     }
 
-    /** One demo sign-in per role, shown on the login screen (the admin's is set in loadAdmins). */
+    private static boolean seedDemoLoginsEnabled() {
+        return !"false".equalsIgnoreCase(System.getProperty("grovia.seed.demo.logins", "true"));
+    }
+
+    /** One demo sign-in per role, shown on the login screen (disabled via -Dgrovia.seed.demo.logins=false). */
     private static void demoLogins(Map<String, Supplier> sup, Map<String, Customer> c, Map<String, Rider> r) {
+        if (!seedDemoLoginsEnabled()) {
+            return;
+        }
         c.get("carmela").setCredentials(AuthService.DEMO_CLIENT, AuthService.DEMO_CLIENT_PASSWORD);
         sup.get("ongkinking").setCredentials(AuthService.DEMO_SUPPLIER, AuthService.DEMO_SUPPLIER_PASSWORD);
         r.get("ben").setCredentials(AuthService.DEMO_RIDER, AuthService.DEMO_RIDER_PASSWORD);
@@ -315,7 +325,6 @@ public final class SeedData {
         s.deliveries.update(o.getDelivery().getId(), d);
         if (complete) {
             s.deliveries.updateStatus(o.getDelivery().getId(), DeliveryStatus.DELIVERED);
-            s.orders.advanceStatus(o.getId());
         }
     }
 
@@ -371,5 +380,18 @@ public final class SeedData {
         s.chat.sendAt(client, rider,
                 "Hi Ben, feel free to call 0917-111-2222 when arriving at 45 V. Rama Ave.",
                 now.minusMinutes(20));
+    }
+
+    /** Two sample reports: one still open, one the administrator already answered. */
+    private static void loadReports(Services s, Administrator admin, Customer client, Rider rider) throws ValidationException {
+        LocalDateTime now = LocalDateTime.now();
+        s.reports.submitAt(client, "Order problem", "Cart total does not match the receipt",
+                "The cart showed a lower total than the order details after I added two sacks of rice.", now.minusHours(5));
+        com.javarice.gwds.model.IssueReport answered = s.reports.submitAt(rider, "Bug / App problem",
+                "Delivery list does not refresh",
+                "After marking a delivery as delivered, it stayed in my Active list until I signed out.", now.minusDays(1));
+        s.reports.respond(admin, answered.getId(),
+                "Thanks Ben. The list now refreshes after each status change. Tell us if it happens again.",
+                com.javarice.gwds.model.ReportStatus.RESOLVED);
     }
 }

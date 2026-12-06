@@ -3,7 +3,6 @@ package com.javarice.gwds.controller;
 import com.javarice.gwds.model.Product;
 import com.javarice.gwds.service.Services;
 import com.javarice.gwds.service.ValidationException;
-import com.javarice.gwds.ui.forms.ProductForm;
 import com.javarice.gwds.ui.table.Column;
 import com.javarice.gwds.util.Format;
 import java.awt.Window;
@@ -15,8 +14,15 @@ import java.util.List;
  */
 public class ProductController extends ModuleController<Product> {
 
+    private final boolean orderableOnly;
+
     public ProductController(Services services) {
+        this(services, false);
+    }
+
+    public ProductController(Services services, boolean orderableOnly) {
         super(services);
+        this.orderableOnly = orderableOnly;
     }
 
     @Override
@@ -37,8 +43,9 @@ public class ProductController extends ModuleController<Product> {
     @Override
     public List<Column<Product>> columns() {
         return List.of(
-                Column.of("ID", Column.Kind.INTEGER, 50, Product::getId),
-                Column.text("Product", 180, Product::getName),
+                Column.of("ID", Column.Kind.ID, 50, Product::getId),
+                Column.withIcon("Product", 220, Product::getName,
+                        p -> com.javarice.gwds.ui.components.ProductImages.thumb(p.getName(), 30)),
                 Column.text("Category", 110, Product::getCategory),
                 Column.text("Unit", 110, Product::getUnit),
                 Column.of("Retail", Column.Kind.CURRENCY, 95, Product::getRetailPrice),
@@ -50,7 +57,7 @@ public class ProductController extends ModuleController<Product> {
 
     @Override
     public List<Product> loadAll() {
-        return services.products.findAll();
+        return orderableOnly ? services.products.findOrderable() : services.products.findAll();
     }
 
     @Override

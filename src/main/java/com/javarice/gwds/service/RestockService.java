@@ -18,19 +18,23 @@ import java.util.Optional;
 public class RestockService implements CrudService<RestockTransaction, RestockTransaction> {
 
     private final DataStore store;
-    private java.util.function.Supplier<User> currentUser = () -> null;
+    private final RoleGuard guard = new RoleGuard();
 
     public RestockService(DataStore store) {
         this.store = store;
     }
 
-    void setCurrentUserProvider(java.util.function.Supplier<User> provider) {
-        this.currentUser = provider == null ? () -> null : provider;
+    void configureGuard(java.util.function.Supplier<User> user, java.util.function.BooleanSupplier strict) {
+        guard.configure(user, strict);
     }
 
-    private void requireNotAdmin() throws ValidationException {
-        Validators.require(!(currentUser.get() instanceof Administrator),
-                "Administrators cannot manage product inventory or restocks. Only Suppliers manage inventory.");
+    private void requireSupplierAccess(Supplier owner) throws ValidationException {
+        if (guard.current() instanceof Administrator) {
+            throw new ValidationException("Administrators cannot manage product inventory or restocks. Only Suppliers manage inventory.");
+        }
+        guard.requireSupplier(owner,
+                "Only Suppliers can manage inventory restocks.",
+                "You can only manage restocks for your own products.");
     }
 
     public List<RestockTransaction> restocksOf(Supplier supplier) {
@@ -46,11 +50,11 @@ public class RestockService implements CrudService<RestockTransaction, RestockTr
     @Override
     public RestockTransaction create(RestockTransaction draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
             Validators.require(draft != null, "No restock data was provided.");
             Product p = Validators.requireSelected(draft.getProduct(), "the product being restocked");
             Validators.require(store.products().exists(p.getId()), "The selected product no longer exists.");
             Validators.require(p.getSupplier() != null, p.getName() + " has no supplier assigned.");
+            requireSupplierAccess(p.getSupplier());
             validateValues(draft);
             draft.setSupplier(p.getSupplier());
             draft.computeRestockCost();
@@ -62,7 +66,7 @@ public class RestockService implements CrudService<RestockTransaction, RestockTr
 
     public RestockTransaction supplierCreate(Supplier supplier, RestockTransaction draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
+            requireSupplierAccess(supplier);
             Validators.require(supplier != null && store.suppliers().exists(supplier.getId()),
                     "Sign in as a supplier to record a restock.");
             Validators.require(draft != null, "No restock data was provided.");
@@ -85,8 +89,8 @@ public class RestockService implements CrudService<RestockTransaction, RestockTr
     @Override
     public RestockTransaction update(int id, RestockTransaction draft) throws ValidationException {
         return Tx.run(store, () -> {
-            requireNotAdmin();
             RestockTransaction r = require(id);
+            requireSupplierAccess(r.getSupplier());
             Validators.require(draft != null, "No restock data was provided.");
             Validators.require(draft.getProduct() == null || draft.getProduct() == r.getProduct(),
                     "The product of a recorded restock cannot be changed. Delete it and record a new restock instead.");
@@ -108,8 +112,8 @@ public class RestockService implements CrudService<RestockTransaction, RestockTr
     @Override
     public void delete(int id) throws ValidationException {
         Tx.run(store, () -> {
-            requireNotAdmin();
             RestockTransaction r = require(id);
+            requireSupplierAccess(r.getSupplier());
             Product p = r.getProduct();
             Validators.require(p.getStockQuantity() >= r.getQuantityAdded(), "Cannot delete " + r.getCode() + ": only "
                     + p.getStockQuantity() + " " + p.getUnit() + " of " + p.getName()

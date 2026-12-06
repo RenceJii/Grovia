@@ -66,12 +66,30 @@ public class OrderController extends ModuleController<Order> {
         return List.of(
                 Column.text("Order No.", 100, Order::getCode),
                 Column.of("Date", Column.Kind.DATETIME, 160, Order::getOrderDate),
-                Column.text("Customer", 160, o -> o.getCustomer().getFullName()),
-                Column.of("Tag", Column.Kind.STATUS, 115, Order::getCustomerTag),
-                Column.of("Lines", Column.Kind.INTEGER, 60, o -> o.getItems().size()),
-                Column.of("Fulfillment", Column.Kind.STATUS, 120, o -> o.getFulfillment().toString()),
-                Column.of("Total", Column.Kind.CURRENCY, 110, Order::getTotalAmount),
-                Column.of("Status", Column.Kind.STATUS, 130, o -> o.getStatus().toString()));
+                Column.text("Customer", 150, o -> o.getCustomer().getFullName()),
+                Column.withIcon("Products", 215, o -> itemsSummary(o.getItems()),
+                        o -> com.javarice.gwds.ui.components.ProductImages.orderThumb(o.getItems(), 30)),
+                Column.of("Tag", Column.Kind.STATUS, 110, Order::getCustomerTag),
+                Column.of("Lines", Column.Kind.INTEGER, 55, o -> o.getItems().size()),
+                Column.of("Fulfillment", Column.Kind.STATUS, 115, o -> o.getFulfillment().toString()),
+                Column.of("Total", Column.Kind.CURRENCY, 105, Order::getTotalAmount),
+                Column.of("Status", Column.Kind.STATUS, 125, o -> o.getStatus().toString()));
+    }
+
+    /** Short product summary for order and delivery table rows. */
+    public static String itemsSummary(List<OrderItem> items) {
+        if (items == null || items.isEmpty()) {
+            return "";
+        }
+        OrderItem first = items.get(0);
+        String name = first.getProduct().getName();
+        if (items.size() == 1) {
+            return name + " ×" + first.getQuantity();
+        }
+        if (items.size() == 2) {
+            return name + ", " + items.get(1).getProduct().getName();
+        }
+        return name + " (+" + (items.size() - 1) + " more)";
     }
 
     @Override
@@ -111,7 +129,9 @@ public class OrderController extends ModuleController<Order> {
         List<String> options = new java.util.ArrayList<>();
         options.add("All statuses");
         for (OrderStatus s : OrderStatus.values()) {
-            options.add(s.toString());
+            if (s != OrderStatus.DELIVERED) {
+                options.add(s.toString());
+            }
         }
         options.add("Members only");
         options.add("Non-members only");
@@ -126,15 +146,20 @@ public class OrderController extends ModuleController<Order> {
         if ("Non-members only".equals(option)) {
             return "Non-member".equals(o.getCustomerTag());
         }
+        if (OrderStatus.COMPLETED.toString().equals(option)) {
+            return o.getStatus() == OrderStatus.COMPLETED || o.getStatus() == OrderStatus.DELIVERED;
+        }
         return o.getStatus().toString().equals(option);
     }
 
     @Override
     public RecordDetails details(Order o) {
         RecordDetails d = new RecordDetails(o.getCode(), Format.dateTime(o.getOrderDate()), o.getStatus().toString())
+                .headerWidget(() -> new com.javarice.gwds.ui.components.FulfillmentTimeline(o))
                 .section("Customer")
                 .field("Customer", o.getCustomer().getFullName() + " (" + o.getCustomerTag() + ")")
                 .field("Business", o.getCustomer().getBusinessName())
+                .field("Contact", o.getCustomer().getContactNumber())
                 .section("Fulfillment")
                 .field("Fulfillment", o.getFulfillment().toString());
         if (o.getDelivery() != null) {
@@ -149,7 +174,9 @@ public class OrderController extends ModuleController<Order> {
                         ? "  (member discount -" + Format.peso(o.getDelivery().getMemberDiscountAmount()) + ")" : ""))
                 .field("Total amount", Format.peso(o.getTotalAmount()))
                 .field("Notes", o.getNotes());
-        d.extra("Line items (" + o.getItems().size() + ")", () -> itemsTable(o));
+        d.extra("Line items (" + o.getItems().size() + ")", () -> itemsTable(o))
+                .extraFirst()
+                .extraText(RecordDetails.itemLines(o.getItems()));
         return d;
     }
 

@@ -68,6 +68,10 @@ public class ModernTextField extends JTextField {
     static void animateFocus(JComponent c) {
         Timer t = new Timer(15, null);
         t.addActionListener(e -> {
+            if (!c.isDisplayable()) {
+                t.stop();
+                return;
+            }
             JComponent host = host(c);
             float target = c.isFocusOwner() ? 1f : 0f;
             float now = amount(host, 1f - target);
@@ -82,12 +86,23 @@ public class ModernTextField extends JTextField {
         c.addFocusListener(new FocusAdapter() {
             @Override
             public void focusGained(FocusEvent e) {
-                t.restart();
+                if (c.isDisplayable()) {
+                    t.restart();
+                }
             }
 
             @Override
             public void focusLost(FocusEvent e) {
-                t.restart();
+                if (c.isDisplayable()) {
+                    t.restart();
+                } else {
+                    t.stop();
+                }
+            }
+        });
+        c.addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.DISPLAYABILITY_CHANGED) != 0 && !c.isDisplayable()) {
+                t.stop();
             }
         });
     }
@@ -136,7 +151,9 @@ public class ModernTextField extends JTextField {
         Object customFocus = c.getClientProperty(FOCUS_COLOR);
         Color focusColor = customFocus instanceof Color ? (Color) customFocus : Theme.focus();
         RoundRectangle2D shape = new RoundRectangle2D.Float(0.5f, 0.5f, w, h, ARC, ARC);
-        g2.setColor(enabled ? Theme.surface() : Theme.surfaceAlt());
+        g2.setColor(enabled
+                ? (Theme.isDark() ? new Color(10, 17, 32, 220) : new Color(255, 255, 255, 240))
+                : Theme.surfaceAlt());
         g2.fill(shape);
         g2.setColor(invalid ? Theme.DANGER : ThemePalette.blend(Theme.border(), focusColor, f));
         g2.setStroke(new BasicStroke(invalid ? 1.5f : 1f + 0.5f * f));
