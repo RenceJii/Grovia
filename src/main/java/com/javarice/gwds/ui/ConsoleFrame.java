@@ -5,6 +5,7 @@ import com.javarice.gwds.service.Services;
 import com.javarice.gwds.ui.common.Refreshable;
 import com.javarice.gwds.ui.components.AppButton;
 import com.javarice.gwds.ui.components.Glyphs;
+import com.javarice.gwds.ui.components.ProductImages;
 import com.javarice.gwds.ui.components.ThemeToggleButton;
 import com.javarice.gwds.ui.theme.Theme;
 import com.javarice.gwds.ui.theme.ThemePalette;
@@ -82,14 +83,16 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
     private final Map<String, RailItem> nav = new LinkedHashMap<>();
     private final Map<String, String> titles = new LinkedHashMap<>();
     private final JLabel breadcrumb = new JLabel();
+    private final JLabel contextMeta = new JLabel();
     private final ThemeToggleButton themeToggle = new ThemeToggleButton();
     private final AppButton syncBtn = new AppButton("Sync", AppButton.Variant.SECONDARY).compact();
+    private AppButton mysqlLiveBtn;
     private final AppButton signOut = new AppButton("Sign out", AppButton.Variant.SECONDARY);
-    private Chip hubChip;
     private Chip demoChip;
     private Runnable onSignOut;
     private String current;
     private long lastFocusSyncMs;
+    private boolean initialized;
 
     /**
      * @param user the signed-in user shown in the top bar (may be null for the admin console in tests)
@@ -128,6 +131,22 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
         getRootPane().registerKeyboardAction(e -> refreshCurrentPage(true),
                 javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F5, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
+        getRootPane().registerKeyboardAction(e -> openCommandPalette(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_K, java.awt.event.InputEvent.CTRL_DOWN_MASK),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+        if (hasLiveDatabase()) {
+            getRootPane().registerKeyboardAction(e -> openLiveDatabase(),
+                    javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_D,
+                            java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK),
+                    JComponent.WHEN_IN_FOCUSED_WINDOW);
+        }
+        content.setFocusable(true);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowOpened(java.awt.event.WindowEvent e) {
+                content.requestFocusInWindow();
+            }
+        });
         addWindowFocusListener(new java.awt.event.WindowFocusListener() {
             @Override
             public void windowGainedFocus(java.awt.event.WindowEvent e) {
@@ -144,7 +163,9 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
             public void windowLostFocus(java.awt.event.WindowEvent e) {
             }
         });
+        ProductImages.warmAsync(services.products.findAll().stream().map(com.javarice.gwds.model.Product::getName).toList());
         showPage(pageList.get(0).key);
+        initialized = true;
     }
 
     @Override
@@ -168,6 +189,14 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
     public void setOnSignOut(Runnable onSignOut) {
         this.onSignOut = onSignOut;
         signOut.setVisible(onSignOut != null);
+    }
+
+    private boolean hasLiveDatabase() {
+        return services.savesToDatabase() && services.database() != null;
+    }
+
+    private void openLiveDatabase() {
+        com.javarice.gwds.ui.components.LiveDatabaseDialog.open(this, services.database());
     }
 
     private void register(String key, String title, JComponent page) {
@@ -196,7 +225,9 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
             }
         }
         cards.show(content, key);
-        fade.play();
+        if (initialized && !key.equals(current)) {
+            fade.play();
+        }
         current = key;
         for (Map.Entry<String, RailItem> e : nav.entrySet()) {
             e.getValue().setSelected(e.getKey().equals(key));
@@ -272,11 +303,12 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
     @Override
     public void refreshTheme() {
         updateBreadcrumb();
+        contextMeta.setForeground(Theme.muted());
         syncBtn.setIcon(Glyphs.of("refresh", Theme.text(), 13));
-        signOut.setIcon(Glyphs.of("logout", Theme.text(), 14));
-        if (hubChip != null) {
-            hubChip.setIcon(Glyphs.of("pin", Theme.brand(), 14));
+        if (mysqlLiveBtn != null) {
+            mysqlLiveBtn.setIcon(Glyphs.of("dashboard", Theme.successText(), 13));
         }
+        signOut.setIcon(Glyphs.of("logout", Theme.text(), 14));
         if (demoChip != null) {
             demoChip.setIcon(Glyphs.of("alert", Theme.warningText(), 14));
         }
@@ -295,53 +327,88 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
                 super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
                 boolean dark = Theme.isDark();
-                g2.setColor(dark ? new Color(11, 19, 36, 214) : new Color(255, 255, 255, 230));
+                g2.setColor(ThemePalette.withAlpha(Theme.topBar(), dark ? 228 : 238));
                 g2.fillRect(0, 0, getWidth(), getHeight());
-                g2.setColor(dark ? new Color(255, 255, 255, 24) : Theme.border());
+                g2.setColor(dark ? ThemePalette.HAIRLINE_DARK : Theme.border());
                 g2.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1);
                 g2.dispose();
             }
         };
         bar.setOpaque(false);
-        bar.setBorder(new EmptyBorder(12, Theme.SPACE_XL, 12, Theme.SPACE_XL));
+        bar.setBorder(new EmptyBorder(10, Theme.SPACE_LG, 10, Theme.SPACE_LG));
         breadcrumb.setFont(Theme.font(Font.PLAIN, 13));
         breadcrumb.setForeground(Theme.text());
-        bar.add(breadcrumb, BorderLayout.WEST);
+        contextMeta.setText("  |   Cebu City  ·  " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d")));
+        contextMeta.setFont(Theme.font(Font.PLAIN, 12));
+        contextMeta.setForeground(Theme.muted());
+        Box left = Box.createHorizontalBox();
+        left.add(breadcrumb);
+        left.add(contextMeta);
+        bar.add(left, BorderLayout.WEST);
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         right.setOpaque(false);
-        JLabel today = new JLabel(LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d")));
-        today.setFont(Theme.font(Font.PLAIN, 12));
-        today.setForeground(Theme.muted());
-        right.add(today);
-        hubChip = new Chip(Glyphs.of("pin", Theme.brand(), 14), "Cebu City hub", null);
-        right.add(hubChip);
+
+        Chip searchChip = new Chip(Glyphs.of("search", Theme.muted(), 13), "Quick jump  Ctrl+K", null);
+        searchChip.setName("app.search");
+        searchChip.placeholder = true;
+        searchChip.setToolTipText("Search pages, orders, products, or suppliers (Ctrl+K)");
+        searchChip.getAccessibleContext().setAccessibleName("Quick command palette");
+        searchChip.addActionListener(e -> openCommandPalette());
+        right.add(searchChip);
+
         syncBtn.setName("app.sync");
         syncBtn.setIcon(Glyphs.of("refresh", Theme.text(), 13));
+        syncBtn.setRequestFocusEnabled(false);
         syncBtn.setToolTipText("Refresh & sync latest data (F5)");
         syncBtn.addActionListener(e -> refreshCurrentPage(true));
         right.add(syncBtn);
-        if (services.savesToDatabase() && services.database() != null) {
-            AppButton mysqlLive = new AppButton("MySQL Live", AppButton.Variant.SECONDARY).compact();
-            mysqlLive.setName("app.mysqlLive");
-            mysqlLive.setToolTipText("Inspect live MySQL tables or open phpMyAdmin in your browser");
-            mysqlLive.addActionListener(e -> com.javarice.gwds.ui.components.LiveDatabaseDialog.open(this, services.database()));
-            right.add(mysqlLive);
-        }
-        if (!services.savesToDatabase()) {
-            demoChip = new Chip(Glyphs.of("alert", Theme.warningText(), 14), "Demo mode: not saved", null);
+
+        if (hasLiveDatabase()) {
+            mysqlLiveBtn = new AppButton("MySQL Live", AppButton.Variant.SECONDARY).compact();
+            mysqlLiveBtn.setName("app.mysqlLive");
+            mysqlLiveBtn.setIcon(Glyphs.of("dashboard", Theme.successText(), 13));
+            mysqlLiveBtn.setRequestFocusEnabled(false);
+            mysqlLiveBtn.setToolTipText("Inspect live MySQL tables or open phpMyAdmin (Ctrl+Shift+D)");
+            mysqlLiveBtn.addActionListener(e -> openLiveDatabase());
+            right.add(mysqlLiveBtn);
+        } else {
+            demoChip = new Chip(Glyphs.of("alert", Theme.warningText(), 13), "Demo mode", null);
             demoChip.setName("app.demo-mode");
+            demoChip.setFocusable(false);
+            demoChip.setRolloverEnabled(false);
             demoChip.setToolTipText("MySQL was not available. Changes are kept in memory and lost when Grovia closes.");
             right.add(demoChip);
         }
+
+        JComponent divider = new JComponent() {
+            @Override
+            public Dimension getPreferredSize() {
+                return new Dimension(1, 20);
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                g.setColor(Theme.border());
+                g.fillRect(0, 2, 1, getHeight() - 4);
+            }
+        };
+        right.add(divider);
+
         String label = userLabel();
-        String displayChip = label.length() > 30 ? label.substring(0, 29) + "…" : label;
-        Chip userChip = new Chip(null, displayChip, com.javarice.gwds.ui.components.Logos.initials(label.split(",")[0]));
+        String shortName = label.contains(",") ? label.substring(0, label.indexOf(',')).trim() : label;
+        String displayChip = shortName.length() > 18 ? shortName.substring(0, 17) + "…" : shortName;
+        Chip userChip = new Chip(null, displayChip, com.javarice.gwds.ui.components.Logos.initials(shortName));
+        userChip.setFocusable(false);
+        userChip.setRolloverEnabled(false);
         userChip.setToolTipText(label);
         right.add(userChip);
+
         themeToggle.setName("app.themeToggle");
         right.add(themeToggle);
+
         signOut.compact();
+        signOut.setRequestFocusEnabled(false);
         signOut.setIcon(Glyphs.of("logout", Theme.text(), 14));
         signOut.setName("app.signout");
         signOut.setVisible(false);
@@ -355,29 +422,230 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
         return bar;
     }
 
-    /** White/dark rounded chip with an optional icon or avatar initials. */
-    static final class Chip extends JComponent {
-        private Icon icon;
-        private final String text;
+    // ---------------------------------------------------------------- Ctrl+K command palette
+
+    /** One command palette entry: primary text, subtle category tag, and action when chosen. */
+    protected record PaletteEntry(String label, String kind, Runnable action) {
+    }
+
+    /** Role-specific records offered in the Quick Command Palette beyond page navigation. */
+    protected List<PaletteEntry> paletteRecords() {
+        return List.of();
+    }
+
+    /** Opens the Quick Command Palette: filter pages & live records by keyword, Enter to jump, Esc to close. */
+    public final void openCommandPalette() {
+        List<PaletteEntry> all = new java.util.ArrayList<>();
+        for (Page p : pageList) {
+            all.add(new PaletteEntry(p.title, "Page", () -> showPage(p.key)));
+        }
+        all.addAll(paletteRecords());
+
+        javax.swing.JDialog dlg = new javax.swing.JDialog(this);
+        dlg.setUndecorated(true);
+        dlg.setBackground(ThemePalette.withAlpha(Theme.canvas(), 0));
+        com.javarice.gwds.ui.components.RoundedPanel panel = new com.javarice.gwds.ui.components.RoundedPanel(
+                new BorderLayout(0, 8), Theme.surface(), Theme.border(), Theme.ARC_CARD, 14) {
+            @Override
+            protected boolean glassEffect() {
+                return true;
+            }
+        };
+        panel.setAccentBar(Theme.CHAMPAGNE);
+
+        javax.swing.JTextField field = new javax.swing.JTextField() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                if (getText().isEmpty()) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    g2.setFont(getFont());
+                    g2.setColor(Theme.placeholder());
+                    FontMetrics fm = g2.getFontMetrics();
+                    java.awt.Insets in = getInsets();
+                    g2.drawString("Search pages, orders, products, or suppliers…", in.left,
+                            in.top + (getHeight() - in.top - in.bottom - fm.getHeight()) / 2 + fm.getAscent());
+                    g2.dispose();
+                }
+            }
+        };
+        field.setUI(new javax.swing.plaf.basic.BasicTextFieldUI());
+        field.setName("app.palette.query");
+        field.setOpaque(false);
+        field.setFont(Theme.font(Font.PLAIN, 15));
+        field.setForeground(Theme.text());
+        field.setCaretColor(Theme.text());
+        field.setSelectionColor(Theme.accentTint());
+        field.setBorder(javax.swing.BorderFactory.createCompoundBorder(
+                javax.swing.BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.hairline()),
+                new EmptyBorder(6, 10, 10, 10)));
+        field.getAccessibleContext().setAccessibleName("Quick command search");
+
+        javax.swing.DefaultListModel<PaletteEntry> model = new javax.swing.DefaultListModel<>();
+        javax.swing.JList<PaletteEntry> list = new javax.swing.JList<>(model);
+        list.setUI(new javax.swing.plaf.basic.BasicListUI());
+        list.setOpaque(false);
+        list.setFocusable(false);
+        list.setCellRenderer((l, entry, index, selected, focused) -> {
+            JPanel row = new JPanel(new BorderLayout(12, 0)) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    if (selected) {
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                        g2.setColor(Theme.selectedRow());
+                        g2.fillRoundRect(0, 1, getWidth() - 1, getHeight() - 2, 10, 10);
+                        g2.setColor(ThemePalette.withAlpha(Theme.CHAMPAGNE, Theme.isDark() ? 90 : 120));
+                        g2.drawRoundRect(0, 1, getWidth() - 1, getHeight() - 2, 10, 10);
+                        g2.dispose();
+                    }
+                }
+            };
+            row.setOpaque(false);
+            row.setBorder(new EmptyBorder(8, 12, 8, 12));
+            JLabel text = new JLabel(entry.label());
+            text.setFont(Theme.font(selected ? Font.BOLD : Font.PLAIN, 13));
+            text.setForeground(Theme.text());
+            JLabel kind = new JLabel(entry.kind());
+            kind.setFont(Theme.font(Font.BOLD, 11));
+            kind.setForeground(selected ? Theme.brand() : Theme.muted());
+            row.add(text, BorderLayout.CENTER);
+            row.add(kind, BorderLayout.EAST);
+            return row;
+        });
+
+        javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(list);
+        Theme.stripScrollPaneChrome(scroll);
+        scroll.setHorizontalScrollBarPolicy(javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setPreferredSize(new Dimension(540, 310));
+
+        JLabel emptyHint = new JLabel("No matching pages or records.", javax.swing.SwingConstants.CENTER);
+        emptyHint.setFont(Theme.font(Font.PLAIN, 13));
+        emptyHint.setForeground(Theme.muted());
+        CardLayout bodyCards = new CardLayout();
+        JPanel body = new JPanel(bodyCards);
+        body.setOpaque(false);
+        body.add(scroll, "list");
+        body.add(emptyHint, "empty");
+
+        Runnable filter = () -> {
+            String q = field.getText().trim().toLowerCase(java.util.Locale.ROOT);
+            model.clear();
+            all.stream()
+                    .filter(e -> q.isEmpty() || (e.label() + " " + e.kind()).toLowerCase(java.util.Locale.ROOT).contains(q))
+                    .limit(50)
+                    .forEach(model::addElement);
+            bodyCards.show(body, model.isEmpty() ? "empty" : "list");
+            if (!model.isEmpty()) {
+                list.setSelectedIndex(0);
+            }
+        };
+        Runnable runSelected = () -> {
+            PaletteEntry chosen = list.getSelectedValue();
+            dlg.dispose();
+            if (chosen != null) {
+                chosen.action().run();
+            }
+        };
+        field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                filter.run();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                filter.run();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                filter.run();
+            }
+        });
+        field.addActionListener(e -> runSelected.run());
+        bindKey(field, "DOWN", () -> moveSelection(list, 1));
+        bindKey(field, "UP", () -> moveSelection(list, -1));
+        bindKey(field, "ESCAPE", dlg::dispose);
+        list.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                int i = list.locationToIndex(e.getPoint());
+                if (i >= 0) {
+                    list.setSelectedIndex(i);
+                    runSelected.run();
+                }
+            }
+        });
+        dlg.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowDeactivated(java.awt.event.WindowEvent e) {
+                dlg.dispose();
+            }
+        });
+
+        JLabel footerHint = new JLabel("Up / Down Navigate   ·   Enter Open   ·   Esc Close");
+        footerHint.setFont(Theme.font(Font.PLAIN, 11));
+        footerHint.setForeground(Theme.muted());
+        footerHint.setBorder(javax.swing.BorderFactory.createCompoundBorder(
+                javax.swing.BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.hairline()), new EmptyBorder(8, 10, 2, 10)));
+
+        panel.add(field, BorderLayout.NORTH);
+        panel.add(body, BorderLayout.CENTER);
+        panel.add(footerHint, BorderLayout.SOUTH);
+        dlg.setContentPane(panel);
+        filter.run();
+        dlg.pack();
+        dlg.setLocation(getX() + (getWidth() - dlg.getWidth()) / 2, getY() + 84);
+        dlg.setVisible(true);
+        field.requestFocusInWindow();
+    }
+
+    private static void bindKey(JComponent c, String key, Runnable action) {
+        c.getInputMap(JComponent.WHEN_FOCUSED).put(javax.swing.KeyStroke.getKeyStroke(key), key);
+        c.getActionMap().put(key, new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                action.run();
+            }
+        });
+    }
+
+    private static void moveSelection(javax.swing.JList<?> list, int delta) {
+        int n = list.getModel().getSize();
+        if (n == 0) {
+            return;
+        }
+        int i = Math.floorMod(list.getSelectedIndex() + delta, n);
+        list.setSelectedIndex(i);
+        list.ensureIndexIsVisible(i);
+    }
+
+    /** White/dark rounded interactive pill or status badge with an optional icon or avatar initials. */
+    static final class Chip extends JButton {
         private final String avatar;
+        boolean placeholder;
 
         Chip(Icon icon, String text, String avatar) {
-            this.icon = icon;
-            this.text = text;
+            super(text, icon);
             this.avatar = avatar;
+            setUI(new BasicButtonUI());
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setOpaque(false);
+            setRolloverEnabled(true);
+            setRequestFocusEnabled(false);
             setFont(Theme.font(Font.PLAIN, 12));
-        }
-
-        void setIcon(Icon icon) {
-            this.icon = icon;
-            repaint();
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
 
         @Override
         public Dimension getPreferredSize() {
             FontMetrics fm = getFontMetrics(getFont());
-            int lead = avatar != null ? 30 : icon != null ? 22 : 0;
-            return new Dimension(fm.stringWidth(text) + lead + 26, 34);
+            int lead = avatar != null ? 30 : getIcon() != null ? 22 : 0;
+            return new Dimension(fm.stringWidth(getText()) + lead + 26, 34);
         }
 
         @Override
@@ -386,10 +654,13 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int h = getHeight() - 2;
-            g2.setColor(Theme.isDark() ? new Color(18, 30, 56, 200) : new Color(255, 255, 255, 235));
+            boolean hot = isRolloverEnabled() && getModel().isRollover();
+            g2.setColor(hot ? Theme.rowHover()
+                    : ThemePalette.withAlpha(Theme.isDark() ? ThemePalette.DARK_SURFACE_ELEVATED : ThemePalette.WHITE,
+                            Theme.isDark() ? 220 : 240));
             g2.fillRoundRect(0, 1, getWidth() - 1, h - 1, h, h);
-            g2.setColor(Theme.isDark() ? new Color(255, 255, 255, 34) : Theme.border());
-            g2.setStroke(new BasicStroke(1.1f));
+            g2.setColor(isFocusOwner() ? Theme.focus() : hot ? Theme.borderHover() : Theme.border());
+            g2.setStroke(new BasicStroke(isFocusOwner() ? 1.5f : 1.0f));
             g2.drawRoundRect(0, 1, getWidth() - 1, h - 1, h, h);
             int x = 13;
             if (avatar != null) {
@@ -402,14 +673,14 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
                 FontMetrics afm = g2.getFontMetrics();
                 g2.drawString(avatar, x + (d - afm.stringWidth(avatar)) / 2, 5 + (d - afm.getHeight()) / 2 + afm.getAscent());
                 x += d + 9;
-            } else if (icon != null) {
-                icon.paintIcon(this, g2, x, (getHeight() - icon.getIconHeight()) / 2);
-                x += icon.getIconWidth() + 8;
+            } else if (getIcon() != null) {
+                getIcon().paintIcon(this, g2, x, (getHeight() - getIcon().getIconHeight()) / 2);
+                x += getIcon().getIconWidth() + 8;
             }
             g2.setFont(getFont());
-            g2.setColor(Theme.text());
+            g2.setColor(placeholder ? Theme.placeholder() : Theme.text());
             FontMetrics fm = g2.getFontMetrics();
-            g2.drawString(text, x, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+            g2.drawString(getText(), x, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
             g2.dispose();
         }
     }
@@ -478,9 +749,7 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
         items.add(Box.createVerticalGlue());
 
         javax.swing.JScrollPane railScroll = new javax.swing.JScrollPane(items);
-        railScroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());
-        railScroll.setOpaque(false);
-        railScroll.getViewport().setOpaque(false);
+        Theme.stripScrollPaneChrome(railScroll);
         railScroll.setHorizontalScrollBarPolicy(javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         railScroll.setVerticalScrollBarPolicy(javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         railScroll.getVerticalScrollBar().setPreferredSize(new Dimension(0, 0));
@@ -513,9 +782,10 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
         rail.add(Box.createVerticalStrut(2));
     }
 
-    /** Fades a newly shown page in by painting a fading canvas-coloured veil over it. */
+    /** Fades a newly shown page in smoothly over 140 ms using elapsed wall-clock time. */
     static final class FadeLayerUI extends javax.swing.plaf.LayerUI<JComponent> {
         private float alpha;
+        private long startMs;
         private JComponent layer;
         private final javax.swing.Timer timer = new javax.swing.Timer(15, e -> step());
 
@@ -527,6 +797,7 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
 
         void play() {
             alpha = 1f;
+            startMs = System.currentTimeMillis();
             timer.restart();
         }
 
@@ -535,9 +806,10 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
         }
 
         private void step() {
-            alpha -= 0.12f;
-            if (alpha <= 0) {
-                alpha = 0;
+            float elapsed = (System.currentTimeMillis() - startMs) / 140f;
+            alpha = Math.max(0f, 1f - elapsed);
+            if (alpha <= 0f) {
+                alpha = 0f;
                 timer.stop();
             }
             if (layer != null) {
@@ -550,8 +822,7 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
             super.paint(g, c);
             if (alpha > 0) {
                 Graphics2D g2 = (Graphics2D) g.create();
-                Color bg = Theme.canvas();
-                g2.setColor(new Color(bg.getRed(), bg.getGreen(), bg.getBlue(), Math.round(alpha * 200)));
+                g2.setColor(ThemePalette.withAlpha(Theme.canvas(), Math.round(alpha * 150)));
                 g2.fillRect(0, 0, c.getWidth(), c.getHeight());
                 g2.dispose();
             }
@@ -664,6 +935,8 @@ public abstract class ConsoleFrame extends JFrame implements Theme.Themed {
                 int bh = 15;
                 int bx = w - bw - 4;
                 int by = 2;
+                g2.setColor(Theme.MIDNIGHT);
+                g2.fillRoundRect(bx - 1, by - 1, bw + 2, bh + 2, bh + 2, bh + 2);
                 g2.setColor(sel ? ThemePalette.INK : ThemePalette.DANGER);
                 g2.fillRoundRect(bx, by, bw, bh, bh, bh);
                 g2.setColor(Color.WHITE);

@@ -92,21 +92,21 @@ public class RoundedPanel extends JPanel {
 
         if (glass) {
             boolean dark = Theme.isDark();
-            Color topFill = activeFill != null ? ThemePalette.withAlpha(activeFill, dark ? 204 : 236)
-                    : (dark ? new Color(18, 30, 56, 202) : new Color(255, 255, 255, 236));
-            Color botFill = activeFill != null ? ThemePalette.withAlpha(activeFill, dark ? 232 : 244)
-                    : (dark ? new Color(10, 18, 34, 228) : new Color(251, 249, 244, 244));
+            Color topFill = activeFill != null ? ThemePalette.withAlpha(activeFill, dark ? 212 : 242)
+                    : ThemePalette.withAlpha(dark ? ThemePalette.DARK_SURFACE_ELEVATED : ThemePalette.WHITE, dark ? 216 : 246);
+            Color botFill = activeFill != null ? ThemePalette.withAlpha(activeFill, dark ? 236 : 248)
+                    : ThemePalette.withAlpha(dark ? ThemePalette.DARK_SURFACE : ThemePalette.STONE, dark ? 236 : 246);
             g2.setPaint(new GradientPaint(0f, 0f, topFill, 0f, height, botFill));
             g2.fill(shape);
 
-            // Top specular frosted glass sheen
+            // Subtle architectural top specular refraction
             Shape oldClip = g2.getClip();
             g2.clip(shape);
             g2.setPaint(new GradientPaint(0f, 0f,
-                    new Color(255, 255, 255, dark ? 26 : 160),
-                    0f, Math.min(36f, height * 0.25f),
-                    new Color(255, 255, 255, 0)));
-            g2.fillRect(0, 0, width, Math.min(36, Math.max(12, height / 4)));
+                    ThemePalette.withAlpha(ThemePalette.WHITE, dark ? 18 : 140),
+                    0f, Math.min(28f, height * 0.20f),
+                    ThemePalette.withAlpha(ThemePalette.WHITE, 0)));
+            g2.fillRect(0, 0, width, Math.min(28, Math.max(10, height / 5)));
             g2.setClip(oldClip);
         } else if (activeFill != null) {
             g2.setColor(activeFill);
@@ -119,22 +119,22 @@ public class RoundedPanel extends JPanel {
         if (activeAccent != null) {
             Shape oldClip = g2.getClip();
             g2.clip(shape);
-            // Soft luminous halo beneath the accent bar
+            // Soft ambient halo beneath the brushed accent inlay
             g2.setPaint(new GradientPaint(0f, 0f,
-                    ThemePalette.withAlpha(activeAccent, Theme.isDark() ? 42 : 26),
-                    0f, 22f,
+                    ThemePalette.withAlpha(activeAccent, Theme.isDark() ? 30 : 18),
+                    0f, 18f,
                     ThemePalette.withAlpha(activeAccent, 0)));
-            g2.fillRect(0, 0, width, 22);
-            // Crisp glowing accent bar
+            g2.fillRect(0, 0, width, 18);
+            // Crisp 2px brushed metallic inlay strip
             g2.setPaint(new GradientPaint(0f, 0f, activeAccent,
                     width, 0f, ThemePalette.blend(activeAccent, Theme.CHAMPAGNE, 0.35f)));
-            g2.fillRect(0, 0, width, 3);
+            g2.fillRect(0, 0, width, 2);
             g2.setClip(oldClip);
         }
 
         if (glass) {
             boolean dark = Theme.isDark();
-            Color topEdge = dark ? new Color(255, 255, 255, 42) : Color.WHITE;
+            Color topEdge = dark ? ThemePalette.withAlpha(ThemePalette.WHITE, 34) : ThemePalette.WHITE;
             Color botEdge = activeBorder != null ? activeBorder : Theme.border();
             g2.setPaint(new GradientPaint(0f, 0f, topEdge, 0f, height, botEdge));
             g2.setStroke(new BasicStroke(1f));

@@ -12,6 +12,7 @@ public class ThemeToggleButton extends AppButton implements Theme.Themed {
     public ThemeToggleButton() {
         super("", Variant.SECONDARY);
         compact();
+        setRequestFocusEnabled(false);
         setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         addActionListener(e -> Theme.toggleMode());
         syncLabelAndIcon();

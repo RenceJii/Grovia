@@ -71,6 +71,26 @@ public class SupplierConsole extends ConsoleFrame {
     }
 
     @Override
+    protected List<PaletteEntry> paletteRecords() {
+        Supplier s = (Supplier) user;
+        List<PaletteEntry> out = new java.util.ArrayList<>();
+        if (s == null) {
+            return out;
+        }
+        for (com.javarice.gwds.model.Order o : services.orders.ordersForSupplier(s)) {
+            if (!o.getStatus().isFinished()) {
+                out.add(new PaletteEntry(o.getCode() + "  ·  " + o.getCustomer().getFullName(), "Prepare Order",
+                        () -> openPage("orders", null, o.getId())));
+            }
+        }
+        for (com.javarice.gwds.model.Product p : services.products.productsOf(s)) {
+            out.add(new PaletteEntry(p.getName() + "  (" + p.getStockStatus() + ")", "My Product",
+                    () -> openPage("products", null, p.getId())));
+        }
+        return out;
+    }
+
+    @Override
     protected String userLabel() {
         return ((Supplier) user).getCompanyName() + ", Supplier";
     }

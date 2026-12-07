@@ -100,6 +100,24 @@ public class RiderConsole extends ConsoleFrame {
         return badges;
     }
 
+    @Override
+    protected List<PaletteEntry> paletteRecords() {
+        Rider rider = (Rider) user;
+        List<PaletteEntry> out = new java.util.ArrayList<>();
+        if (rider == null) {
+            return out;
+        }
+        for (com.javarice.gwds.model.Delivery d : services.deliveries.assignedTo(rider)) {
+            out.add(new PaletteEntry(d.getCode() + "  ·  " + d.getBarangay() + " (" + d.getStatus() + ")",
+                    "Delivery",
+                    () -> {
+                        showPage("deliveries");
+                        deliveriesPanel.selectRecord(d);
+                    }));
+        }
+        return out;
+    }
+
     /** Convenience accessor for tests to inspect the embedded deliveries CrudPanel. */
     public CrudPanel<com.javarice.gwds.model.Delivery> getDeliveriesPanel() {
         return deliveriesPanel;

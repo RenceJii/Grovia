@@ -31,11 +31,13 @@ import javax.swing.ImageIcon;
 public final class ProductImages {
 
     private static final String[] EXTENSIONS = {".png", ".jpg", ".jpeg"};
-    private static final Map<String, BufferedImage> PHOTOS = new HashMap<>();
+    private static final Map<String, BufferedImage> PHOTOS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<String> MISSING = java.util.concurrent.ConcurrentHashMap.newKeySet();
     // UI thread only, like the other image caches in this package
     private static final Map<String, BufferedImage> COVERS = new HashMap<>();
     private static final Map<String, Icon> ICONS = new HashMap<>();
     private static final Map<String, Icon> ORDER_THUMBS = new HashMap<>();
+    private static volatile boolean warming;
 
     private ProductImages() {
     }
@@ -45,13 +47,41 @@ public final class ProductImages {
         return productName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
     }
 
+    /** Pre-decodes product photos in the background so table views with thumbnails never stall the EDT. */
+    public static void warmAsync(List<String> productNames) {
+        if (warming || productNames == null || productNames.isEmpty()) {
+            return;
+        }
+        warming = true;
+        List<String> names = List.copyOf(productNames);
+        Thread t = new Thread(() -> {
+            for (String n : names) {
+                if (n != null && !n.isBlank()) {
+                    photo(n);
+                }
+            }
+        }, "grovia-photo-warm");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** The full photo, or null if none is bundled. */
     public static BufferedImage photo(String productName) {
         String key = fileName(productName);
-        if (!PHOTOS.containsKey(key)) {
-            PHOTOS.put(key, load(key)); // null is cached too, so a missing photo is looked up once
+        if (MISSING.contains(key)) {
+            return null;
         }
-        return PHOTOS.get(key);
+        BufferedImage hit = PHOTOS.get(key);
+        if (hit != null) {
+            return hit;
+        }
+        BufferedImage loaded = load(key);
+        if (loaded == null) {
+            MISSING.add(key);
+        } else {
+            PHOTOS.putIfAbsent(key, loaded);
+        }
+        return loaded;
     }
 
     /**

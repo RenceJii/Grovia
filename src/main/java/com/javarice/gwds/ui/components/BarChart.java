@@ -33,6 +33,9 @@ public class BarChart extends JComponent {
     private Map<String, Double> data = new LinkedHashMap<>();
     private final List<Rectangle> hit = new ArrayList<>();
     private int hover = -1;
+    private double grow = 1.0;
+    private long growStartMs;
+    private javax.swing.Timer growTimer;
 
     public BarChart(boolean horizontal, DoubleFunction<String> format) {
         this.horizontal = horizontal;
@@ -60,8 +63,46 @@ public class BarChart extends JComponent {
     }
 
     public void setData(Map<String, Double> data) {
-        this.data = new LinkedHashMap<>(data);
-        repaint();
+        Map<String, Double> next = new LinkedHashMap<>(data);
+        boolean changed = !this.data.equals(next);
+        this.data = next;
+        if (changed && isShowing()) {
+            startGrowAnimation();
+        } else {
+            stopGrowTimer();
+            grow = 1.0;
+            repaint();
+        }
+    }
+
+    private void startGrowAnimation() {
+        stopGrowTimer();
+        grow = 0.08;
+        growStartMs = System.currentTimeMillis();
+        growTimer = new javax.swing.Timer(16, e -> {
+            double t = Math.min(1.0, (System.currentTimeMillis() - growStartMs) / 200.0);
+            grow = 1.0 - Math.pow(1.0 - t, 3.0);
+            repaint();
+            if (t >= 1.0) {
+                stopGrowTimer();
+                grow = 1.0;
+            }
+        });
+        growTimer.setCoalesce(true);
+        growTimer.start();
+    }
+
+    private void stopGrowTimer() {
+        if (growTimer != null) {
+            growTimer.stop();
+            growTimer = null;
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        stopGrowTimer();
+        super.removeNotify();
     }
 
     private int indexAt(int x, int y) {
@@ -140,25 +181,40 @@ public class BarChart extends JComponent {
         int labelStep = Math.max(1, (int) Math.ceil((maxLblW + 8.0) / Math.max(1.0, slot)));
         for (int i = 0; i < n; i++) {
             double v = data.get(keys.get(i));
-            int h = (int) Math.round(plotH * v / niceMax);
+            int h = (int) Math.round(plotH * v * grow / niceMax);
             int x = (int) Math.round(left + slot * i + (slot - barW) / 2);
-            Color barTop = i == hover ? (Theme.isDark() ? Theme.CHAMPAGNE : Theme.brand())
-                    : i == maxIndex ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
-                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART);
-            Color barBot = i == hover ? (Theme.isDark() ? Theme.ACCENT_HOVER : Theme.MIDNIGHT)
-                    : i == maxIndex ? Theme.ACCENT_HOVER
-                    : com.javarice.gwds.ui.theme.ThemePalette.COBALT_SLATE;
+            boolean isHover = i == hover;
+            boolean isPeak = i == maxIndex;
+            Color barTop = isHover ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
+                    : isPeak ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
+                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : com.javarice.gwds.ui.theme.ThemePalette.COBALT);
+            Color barBot = isHover ? Theme.CHAMPAGNE
+                    : isPeak ? Theme.ACCENT_HOVER
+                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT : com.javarice.gwds.ui.theme.ThemePalette.COBALT_SLATE);
+            java.awt.Composite oldComp = g2.getComposite();
+            if (hover >= 0 && !isHover) {
+                g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.42f));
+            }
             if (h > 0) {
                 g2.setPaint(new java.awt.GradientPaint(x, bottom - h, barTop, x, bottom, barBot));
-                g2.fill(roundedEnd(x, bottom - h, barW, h, true));
+                java.awt.Shape shape = roundedEnd(x, bottom - h, barW, h, true);
+                g2.fill(shape);
+                if (isHover) {
+                    g2.setColor(Theme.ACCENT);
+                    g2.draw(shape);
+                }
             }
+            g2.setComposite(oldComp);
             hit.add(new Rectangle((int) (left + slot * i), top, (int) slot, plotH + 4));
             if (i % labelStep == 0 || i == n - 1) {
-                g2.setColor(Theme.muted());
+                g2.setColor(isHover ? Theme.text() : Theme.muted());
+                g2.setFont(Theme.font(isHover ? Font.BOLD : Font.PLAIN, 11));
                 String k = keys.get(i);
                 g2.drawString(k, (int) (left + slot * i + (slot - fm.stringWidth(k)) / 2), bottom + fm.getAscent() + 6);
+                g2.setFont(Theme.font(Font.PLAIN, 11));
             }
-            if ((i == maxIndex || i == n - 1) && v > 0) {
+            boolean showVal = isHover || (hover < 0 && (isPeak || i == n - 1));
+            if (showVal && v > 0) {
                 g2.setColor(Theme.text());
                 g2.setFont(Theme.font(Font.BOLD, 11));
                 String lbl = shortMoney(v);
@@ -183,25 +239,39 @@ public class BarChart extends JComponent {
         g2.drawLine(left, top, left, getHeight() - 4);
         for (int i = 0; i < n; i++) {
             double v = data.get(keys.get(i));
-            int w = (int) Math.round((right - left) * v / niceMax);
+            int w = (int) Math.round((right - left) * v * grow / niceMax);
             int y = (int) Math.round(top + slot * i + (slot - barH) / 2);
-            g2.setColor(Theme.muted());
+            boolean isHover = i == hover;
+            boolean isPeak = i == maxIndex;
+            g2.setColor(isHover ? Theme.text() : Theme.muted());
+            g2.setFont(Theme.font(isHover ? Font.BOLD : Font.PLAIN, 11));
             String k = fitLabel(keys.get(i), fm, Math.max(30, left - 14));
-            g2.drawString(k, Math.max(4, left - 10 - fm.stringWidth(k)), y + barH / 2 + fm.getAscent() / 2 - 1);
-            Color barTop = i == hover ? (Theme.isDark() ? Theme.CHAMPAGNE : Theme.brand())
-                    : i == maxIndex ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
-                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : Theme.CHART);
-            Color barBot = i == hover ? (Theme.isDark() ? Theme.ACCENT_HOVER : Theme.MIDNIGHT)
-                    : i == maxIndex ? Theme.ACCENT_HOVER
-                    : com.javarice.gwds.ui.theme.ThemePalette.COBALT_SLATE;
+            g2.drawString(k, Math.max(4, left - 10 - g2.getFontMetrics().stringWidth(k)), y + barH / 2 + fm.getAscent() / 2 - 1);
+            g2.setFont(Theme.font(Font.PLAIN, 11));
+            Color barTop = isHover ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
+                    : isPeak ? com.javarice.gwds.ui.theme.ThemePalette.GOLD_TOP_HOVER
+                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT_LIGHT : com.javarice.gwds.ui.theme.ThemePalette.COBALT);
+            Color barBot = isHover ? Theme.CHAMPAGNE
+                    : isPeak ? Theme.ACCENT_HOVER
+                    : (Theme.isDark() ? com.javarice.gwds.ui.theme.ThemePalette.COBALT : com.javarice.gwds.ui.theme.ThemePalette.COBALT_SLATE);
+            java.awt.Composite oldComp = g2.getComposite();
+            if (hover >= 0 && !isHover) {
+                g2.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.42f));
+            }
             if (w > 0) {
                 g2.setPaint(new java.awt.GradientPaint(left + 1, y, barBot, left + 1 + w, y, barTop));
-                g2.fill(roundedEnd(left + 1, y, w, barH, false));
+                java.awt.Shape shape = roundedEnd(left + 1, y, w, barH, false);
+                g2.fill(shape);
+                if (isHover) {
+                    g2.setColor(Theme.ACCENT);
+                    g2.draw(shape);
+                }
             }
             hit.add(new Rectangle(0, (int) (top + slot * i), getWidth(), (int) slot));
             g2.setColor(Theme.text());
-            g2.setFont(Theme.font(i == maxIndex ? Font.BOLD : Font.PLAIN, 11));
+            g2.setFont(Theme.font(isHover || isPeak ? Font.BOLD : Font.PLAIN, 11));
             g2.drawString(shortMoney(v), left + w + 8, y + barH / 2 + fm.getAscent() / 2 - 1);
+            g2.setComposite(oldComp);
             g2.setFont(Theme.font(Font.PLAIN, 11));
         }
     }

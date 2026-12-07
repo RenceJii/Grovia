@@ -206,8 +206,7 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
                 BorderFactory.createMatteBorder(0, 3, 0, 0, Theme.ACCENT), new EmptyBorder(1, 8, 1, 0)));
         detailsCard.add(detailsHeader, BorderLayout.NORTH);
         detailsScroll = new JScrollPane(details);
-        detailsScroll.setBorder(BorderFactory.createEmptyBorder());
-        detailsScroll.setViewportBorder(null);
+        Theme.stripScrollPaneChrome(detailsScroll);
         detailsScroll.setOpaque(true);
         detailsScroll.setBackground(Theme.surface());
         detailsScroll.getViewport().setOpaque(true);
@@ -516,7 +515,10 @@ public class CrudPanel<T> extends JPanel implements Refreshable, Theme.Themed {
         view.show(d);
         view.setBorder(new EmptyBorder(20, 24, 12, 24));
         JScrollPane sp = new JScrollPane(view);
-        sp.setBorder(BorderFactory.createEmptyBorder());
+        Theme.stripScrollPaneChrome(sp);
+        sp.setOpaque(true);
+        sp.setBackground(Theme.surface());
+        sp.getViewport().setOpaque(true);
         sp.getViewport().setBackground(Theme.surface());
         sp.getVerticalScrollBar().setUnitIncrement(16);
         root.add(sp, BorderLayout.CENTER);

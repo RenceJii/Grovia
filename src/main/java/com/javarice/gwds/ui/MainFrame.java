@@ -86,6 +86,22 @@ public class MainFrame extends ConsoleFrame {
         return badges;
     }
 
+    /** Ctrl+K Quick Command Palette: open bulk orders by code/buyer and all suppliers. */
+    @Override
+    protected List<PaletteEntry> paletteRecords() {
+        List<PaletteEntry> out = new java.util.ArrayList<>();
+        for (com.javarice.gwds.model.Order o : services.orders.findAll()) {
+            if (!o.getStatus().isFinished()) {
+                out.add(new PaletteEntry(o.getCode() + "  ·  " + o.getCustomer().getFullName(), "Open Order",
+                        () -> openPage("orders", null, o.getId())));
+            }
+        }
+        for (com.javarice.gwds.model.Supplier s : services.suppliers.findAll()) {
+            out.add(new PaletteEntry(s.getCompanyName(), "Supplier", () -> openPage("suppliers", null, s.getId())));
+        }
+        return out;
+    }
+
     @Override
     protected String userLabel() {
         Administrator a = (Administrator) user;

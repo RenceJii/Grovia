@@ -487,46 +487,67 @@ public final class Theme {
         Graphics2D ga = (Graphics2D) g2.create();
         ga.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
         if (isDark()) {
-            ga.setPaint(new java.awt.GradientPaint(0f, 0f, new Color(0x050914), w, h, new Color(0x091326)));
+            ga.setPaint(new java.awt.GradientPaint(0f, 0f, ThemePalette.DARK_CANVAS, w, h, ThemePalette.DARK_TOPBAR));
             ga.fillRect(0, 0, w, h);
 
-            // Subtle architectural coordinate hairline
-            ga.setColor(new Color(255, 255, 255, 4));
-            for (int x = 0; x < w; x += 56) {
+            // Whisper-quiet architectural hairline grid behind glass cards
+            ga.setColor(ThemePalette.withAlpha(ThemePalette.ON_DARK, 3));
+            for (int x = 56; x < w; x += 56) {
                 ga.drawLine(x, 0, x, h);
             }
-            for (int y = 0; y < h; y += 56) {
+            for (int y = 56; y < h; y += 56) {
                 ga.drawLine(0, y, w, y);
             }
 
-            // Atmospheric ambient light orbs diffusing behind glass cards
+            // Atmospheric champagne & royal-sapphire ambient light orbs behind glass cards
             ga.setPaint(new RadialGradientPaint(w * 0.22f, h * 0.16f, Math.max(w, h) * 0.52f,
                     new float[]{0f, 0.5f, 1f},
-                    new Color[]{new Color(229, 169, 59, 32), new Color(229, 169, 59, 10), new Color(229, 169, 59, 0)}));
+                    new Color[]{
+                        ThemePalette.withAlpha(ThemePalette.CHAMPAGNE_GOLD, 28),
+                        ThemePalette.withAlpha(ThemePalette.CHAMPAGNE_GOLD, 9),
+                        ThemePalette.withAlpha(ThemePalette.CHAMPAGNE_GOLD, 0)
+                    }));
             ga.fillRect(0, 0, w, h);
 
             ga.setPaint(new RadialGradientPaint(w * 0.86f, h * 0.78f, Math.max(w, h) * 0.58f,
                     new float[]{0f, 0.5f, 1f},
-                    new Color[]{new Color(37, 99, 235, 42), new Color(30, 58, 138, 14), new Color(7, 13, 25, 0)}));
-            ga.fillRect(0, 0, w, h);
-
-            ga.setPaint(new RadialGradientPaint(w * 0.82f, h * 0.10f, Math.max(w, h) * 0.38f,
-                    new float[]{0f, 1f},
-                    new Color[]{new Color(56, 189, 248, 22), new Color(56, 189, 248, 0)}));
+                    new Color[]{
+                        ThemePalette.withAlpha(ThemePalette.COBALT, 38),
+                        ThemePalette.withAlpha(ThemePalette.COBALT_SLATE, 14),
+                        ThemePalette.withAlpha(ThemePalette.DARK_CANVAS, 0)
+                    }));
             ga.fillRect(0, 0, w, h);
         } else {
-            ga.setPaint(new java.awt.GradientPaint(0f, 0f, ThemePalette.ALABASTER, w, h, new Color(0xF3EFE6)));
+            ga.setPaint(new java.awt.GradientPaint(0f, 0f, ThemePalette.ALABASTER, w, h, ThemePalette.WARM_SLATE));
             ga.fillRect(0, 0, w, h);
             ga.setPaint(new RadialGradientPaint(w * 0.20f, h * 0.14f, Math.max(w, h) * 0.5f,
                     new float[]{0f, 1f},
-                    new Color[]{new Color(245, 158, 11, 20), new Color(245, 158, 11, 0)}));
+                    new Color[]{
+                        ThemePalette.withAlpha(ThemePalette.HARVEST_YELLOW, 18),
+                        ThemePalette.withAlpha(ThemePalette.HARVEST_YELLOW, 0)
+                    }));
             ga.fillRect(0, 0, w, h);
             ga.setPaint(new RadialGradientPaint(w * 0.85f, h * 0.82f, Math.max(w, h) * 0.55f,
                     new float[]{0f, 1f},
-                    new Color[]{new Color(37, 99, 235, 12), new Color(37, 99, 235, 0)}));
+                    new Color[]{
+                        ThemePalette.withAlpha(ThemePalette.COBALT, 11),
+                        ThemePalette.withAlpha(ThemePalette.COBALT, 0)
+                    }));
             ga.fillRect(0, 0, w, h);
         }
         ga.dispose();
+    }
+
+    /** Removes the 1px viewport outline Nimbus paints around transparent JScrollPanes. */
+    public static void stripScrollPaneChrome(JScrollPane sp) {
+        if (sp == null) {
+            return;
+        }
+        sp.setUI(new javax.swing.plaf.basic.BasicScrollPaneUI());
+        sp.setBorder(null);
+        sp.setViewportBorder(null);
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
     }
 
     /** Installs Nimbus tuned to the application palette. */

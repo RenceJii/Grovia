@@ -65,6 +65,21 @@ public class ClientConsole extends ConsoleFrame {
     }
 
     @Override
+    protected List<PaletteEntry> paletteRecords() {
+        Customer client = (Customer) user;
+        List<PaletteEntry> out = new java.util.ArrayList<>();
+        if (client == null) {
+            return out;
+        }
+        for (Order o : services.orders.ordersOf(client)) {
+            out.add(new PaletteEntry(o.getCode() + "  ·  " + o.getStatus(),
+                    o.getStatus().isFinished() ? "Order History" : "Active Order",
+                    () -> openPage(o.getStatus().isFinished() ? "history" : "orders", null, o.getId())));
+        }
+        return out;
+    }
+
+    @Override
     protected String userLabel() {
         Customer c = (Customer) user;
         return c.getFullName() + ", " + (c.isMember() ? "Member client" : "Client");

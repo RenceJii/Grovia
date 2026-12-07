@@ -119,7 +119,6 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
     private final JPanel topProducts = new JPanel(new GridLayout(1, 3, 14, 0));
     private final JPanel logoStrip = new JPanel(new GridLayout(0, 9, 12, 12));
     private final List<JScrollPane> tableScrolls = new ArrayList<>();
-    private AppButton suppliersQuickBtn;
 
     public DashboardPanel(Services services, Consumer<String> navigator) {
         this(services, (page, filter, id) -> navigator.accept(page));
@@ -145,25 +144,30 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         page.setOpaque(false);
         page.setBorder(new EmptyBorder(10, Theme.SPACE_XL, Theme.SPACE_XL, Theme.SPACE_XL));
 
-        page.add(row(header()));
-        page.add(Box.createVerticalStrut(22));
-        page.add(row(mainRow()));
-        page.add(Box.createVerticalStrut(Theme.SPACE_MD));
-        page.add(row(tableCard("Supplier sales breakdown",
-                "Individual supplier revenue, order volume, and active company status",
-                supplierSalesModel, "suppliers", "Manage Suppliers")));
-        page.add(Box.createVerticalStrut(Theme.SPACE_MD));
-
         JPanel stats = new JPanel(new GridLayout(1, 4, Theme.SPACE_MD, Theme.SPACE_MD));
         stats.setOpaque(false);
         Responsive.onWidth(stats, w -> {
             stats.setLayout(new GridLayout(0, w < 1000 ? 2 : 4, Theme.SPACE_MD, Theme.SPACE_MD));
             stats.revalidate();
         });
+        suppliersCard.onClick(() -> navigator.open("suppliers", null, null));
+        companyUsageCard.onClick(() -> navigator.open("suppliers", null, null));
+        inTransit.onClick(() -> navigator.open("deliveries", DeliveryStatus.OUT_FOR_DELIVERY.toString(), null));
+        customers.onClick(() -> navigator.open("customers", null, null));
         for (StatCard c : new StatCard[]{suppliersCard, companyUsageCard, inTransit, customers}) {
             stats.add(c);
         }
+
+        page.add(row(header()));
+        page.add(Box.createVerticalStrut(16));
         page.add(row(stats));
+        page.add(Box.createVerticalStrut(Theme.SPACE_MD));
+        page.add(row(mainRow()));
+        page.add(Box.createVerticalStrut(Theme.SPACE_MD));
+        page.add(row(tableCard("Supplier sales breakdown",
+                "Individual supplier revenue, order volume, and company status",
+                supplierSalesModel, "suppliers", "Manage Suppliers")));
+        page.add(Box.createVerticalStrut(Theme.SPACE_MD));
         page.add(Box.createVerticalStrut(Theme.SPACE_MD));
 
         JPanel middle = new JPanel(new GridLayout(1, 2, Theme.SPACE_MD, 0));
@@ -175,9 +179,7 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         page.add(row(supplierCard()));
 
         JScrollPane scroll = new JScrollPane(page);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
+        Theme.stripScrollPaneChrome(scroll);
         scroll.getVerticalScrollBar().setUnitIncrement(24);
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         add(scroll, BorderLayout.CENTER);
@@ -205,27 +207,22 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        greeting.setFont(Theme.display(34));
+        greeting.setFont(Theme.display(26));
         greeting.setForeground(Theme.text());
-        summary.setFont(Theme.font(Font.PLAIN, 14));
+        summary.setFont(Theme.font(Font.PLAIN, 13));
         summary.setForeground(Theme.muted());
         text.add(greeting);
-        text.add(Box.createVerticalStrut(4));
+        text.add(Box.createVerticalStrut(3));
         text.add(summary);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actions.setOpaque(false);
         AppButton reviews = new AppButton("Review Memberships", AppButton.Variant.SECONDARY);
         reviews.addActionListener(e -> navigator.open("customers", "Pending Verification", null));
-        AppButton suppliersBtn = new AppButton("Manage Suppliers", AppButton.Variant.SECONDARY);
-        suppliersBtn.setIcon(Glyphs.of("suppliers", Theme.text(), 16));
-        suppliersBtn.addActionListener(e -> navigator.open("suppliers", null, null));
-        this.suppliersQuickBtn = suppliersBtn;
         AppButton ridersBtn = new AppButton("Riders Oversight", AppButton.Variant.ACCENT);
         ridersBtn.setIcon(Glyphs.of("rider", com.javarice.gwds.ui.theme.ThemePalette.INK, 16));
         ridersBtn.addActionListener(e -> navigator.open("riders", null, null));
         actions.add(reviews);
-        actions.add(suppliersBtn);
         actions.add(ridersBtn);
 
         JPanel actionWrap = new JPanel(new BorderLayout());
@@ -300,7 +297,7 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         JPanel top = new JPanel();
         top.setOpaque(false);
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-        JLabel label = new JLabel("Total platform money (gross revenue)");
+        JLabel label = new JLabel("Gross platform revenue");
         label.setFont(Theme.font(Font.PLAIN, 13));
         label.setForeground(Theme.muted());
         salesValue.setName("admin.platformTotal");
@@ -308,14 +305,10 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         salesValue.setForeground(Theme.text());
         JPanel chipRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         chipRow.setOpaque(false);
-        JLabel in = new JLabel("7-day trend  ");
-        in.setFont(Theme.font(Font.PLAIN, 12));
-        in.setForeground(Theme.muted());
-        chipRow.add(in);
-        chipRow.add(new SoftChip("past 7 days"));
+        chipRow.add(new SoftChip("Last 7 days"));
         salesCaption.setFont(Theme.font(Font.PLAIN, 12));
         salesCaption.setForeground(Theme.muted());
-        salesCaption.setBorder(new EmptyBorder(0, 12, 0, 0));
+        salesCaption.setBorder(new EmptyBorder(0, 10, 0, 0));
         chipRow.add(salesCaption);
         for (JComponent c : new JComponent[]{label, salesValue, chipRow}) {
             c.setAlignmentX(LEFT_ALIGNMENT);
@@ -330,35 +323,36 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
     private JComponent openOrdersCard() {
         Card card = new Card(new BorderLayout(0, 10), 20);
         card.setAccentBar(Theme::brand);
+        JPanel headRow = new JPanel(new BorderLayout(8, 0));
+        headRow.setOpaque(false);
         JPanel head = new JPanel();
         head.setOpaque(false);
         head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
-        openCount.setFont(Theme.mono(Font.BOLD, 26));
+        openCount.setFont(Theme.mono(Font.BOLD, 28));
         openCount.setForeground(Theme.text());
         JLabel l = new JLabel("Open platform orders");
         l.setFont(Theme.font(Font.PLAIN, 13));
         l.setForeground(Theme.muted());
         head.add(openCount);
         head.add(l);
+        AppButton all = new AppButton("All Orders →", AppButton.Variant.GHOST).compact();
+        all.addActionListener(e -> navigator.open("orders", null, null));
+        JPanel allWrap = new JPanel(new BorderLayout());
+        allWrap.setOpaque(false);
+        allWrap.add(all, BorderLayout.NORTH);
+        headRow.add(head, BorderLayout.CENTER);
+        headRow.add(allWrap, BorderLayout.EAST);
         openList.setOpaque(false);
         openList.setLayout(new BoxLayout(openList, BoxLayout.Y_AXIS));
-        AppButton all = new AppButton("All Orders", AppButton.Variant.GHOST).compact();
-        all.addActionListener(e -> navigator.open("orders", null, null));
-        JPanel foot = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        foot.setOpaque(false);
-        foot.add(all);
-        card.add(head, BorderLayout.NORTH);
+        card.add(headRow, BorderLayout.NORTH);
         card.add(openList, BorderLayout.CENTER);
-        card.add(foot, BorderLayout.SOUTH);
         return card;
     }
 
     private JComponent orderRow(Order o) {
-        JPanel r = new JPanel(new BorderLayout(10, 0));
-        r.setOpaque(false);
-        r.setBorder(new EmptyBorder(6, 4, 6, 4));
+        JPanel r = hoverRow(new EmptyBorder(7, 8, 7, 8));
         r.setAlignmentX(LEFT_ALIGNMENT);
-        r.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+        r.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
@@ -372,8 +366,11 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         text.add(who);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
         right.setOpaque(false);
+        JLabel amt = new JLabel(Format.peso(o.getTotalAmount()));
+        amt.setFont(Theme.mono(Font.BOLD, 12));
+        amt.setForeground(Theme.text());
+        right.add(amt);
         right.add(new StatusBadge(o.getStatus().toString()));
-        right.add(new Avatar(Logos.initials(o.getCustomer().getFullName())));
         r.add(text, BorderLayout.CENTER);
         r.add(right, BorderLayout.EAST);
         r.setToolTipText(o.getCode() + ": " + Format.peso(o.getTotalAmount()) + " • Click to inspect");
@@ -386,14 +383,12 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
     private JComponent attentionCard() {
         Card card = new Card(new BorderLayout(0, 10), 20);
         card.setAccentBar(Theme::warningText);
-        card.add(heading("Needs attention", "Inactive riders, flagged clients & pending platform items"), BorderLayout.NORTH);
+        card.add(heading("Needs attention", "Bottlenecks requiring immediate action"), BorderLayout.NORTH);
         attention.setName("admin.needsAttention");
         attention.setOpaque(false);
         attention.setLayout(new BoxLayout(attention, BoxLayout.Y_AXIS));
         JScrollPane sp = new JScrollPane(attention);
-        sp.setBorder(BorderFactory.createEmptyBorder());
-        sp.setOpaque(false);
-        sp.getViewport().setOpaque(false);
+        Theme.stripScrollPaneChrome(sp);
         sp.getVerticalScrollBar().setUnitIncrement(16);
         sp.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         card.add(sp, BorderLayout.CENTER);
@@ -402,12 +397,10 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
 
     private void addInactiveRiderAlert(Rider r) {
         long days = Math.max(0, ChronoUnit.DAYS.between(r.getStatusUpdatedAt(), LocalDateTime.now()));
-        String duration = days == 0 ? "since today" : days == 1 ? "for 1 day" : "for " + days + " days";
-        String alertText = r.getFullName() + " • Inactive " + duration + " (" + r.getStatus() + ")";
+        String duration = days == 0 ? "today" : days == 1 ? "1 day" : days + " days";
+        String alertText = r.getFullName() + " • Inactive " + duration;
 
-        JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setOpaque(false);
-        row.setBorder(new EmptyBorder(6, 4, 6, 4));
+        JPanel row = hoverRow(new EmptyBorder(7, 8, 7, 8));
         row.setAlignmentX(LEFT_ALIGNMENT);
         StatusBadge badge = new StatusBadge(r.getStatus().toString());
         JPanel text = new JPanel();
@@ -416,40 +409,38 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         JLabel t = new JLabel(alertText);
         t.setFont(Theme.font(Font.BOLD, 12));
         t.setForeground(Theme.dangerText());
-        JLabel h = new JLabel("Rider availability alert • Click to inspect riders");
+        JLabel h = new JLabel("Rider availability • Inspect riders");
         h.setFont(Theme.font(Font.PLAIN, 11));
         h.setForeground(Theme.muted());
         text.add(t);
         text.add(h);
         row.add(text, BorderLayout.CENTER);
         row.add(badge, BorderLayout.EAST);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height + 6));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height + 4));
         clickable(row, () -> navigator.open("riders", null, r.getId()), alertText);
         attention.add(row);
     }
 
     private void addFlaggedClientAlert(Customer c) {
-        JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setOpaque(false);
-        row.setBorder(new EmptyBorder(6, 4, 6, 4));
+        JPanel row = hoverRow(new EmptyBorder(7, 8, 7, 8));
         row.setAlignmentX(LEFT_ALIGNMENT);
 
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        JLabel t = new JLabel(c.getFullName() + " — " + c.getConsecutiveCancellations() + " consecutive cancellations");
+        JLabel t = new JLabel(c.getFullName() + " · " + c.getConsecutiveCancellations() + " cancellations");
         t.setFont(Theme.font(Font.BOLD, 12));
         t.setForeground(Theme.dangerText());
         String sub = c.getWarningSentAt() != null
-                ? "Warning notice sent " + Format.dateTime(c.getWarningSentAt())
-                : "Abusive cancellation threshold (>= 3) reached";
+                ? "Warned " + Format.dateTime(c.getWarningSentAt())
+                : "Cancellation threshold reached";
         JLabel h = new JLabel(sub);
         h.setFont(Theme.font(Font.PLAIN, 11));
         h.setForeground(Theme.muted());
         text.add(t);
         text.add(h);
 
-        AppButton warn = new AppButton(c.getWarningSentAt() != null ? "Resend Warning" : "Send Warning Notice",
+        AppButton warn = new AppButton(c.getWarningSentAt() != null ? "Resend Warning" : "Send Warning",
                 AppButton.Variant.DANGER).compact();
         warn.setName("admin.warnClient." + c.getId());
         warn.addActionListener(e -> sendWarningToClient(c, warn));
@@ -459,7 +450,7 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         warnWrap.add(warn);
         row.add(text, BorderLayout.CENTER);
         row.add(warnWrap, BorderLayout.EAST);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(44, row.getPreferredSize().height + 6)));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(44, row.getPreferredSize().height + 4)));
         attention.add(row);
     }
 
@@ -489,32 +480,62 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
     }
 
     private void attentionRow(long count, String what, String next, String page, String filterPreset) {
-        JPanel r = new JPanel(new BorderLayout(12, 0));
-        r.setOpaque(false);
-        r.setBorder(new EmptyBorder(6, 4, 6, 4));
+        JPanel r = hoverRow(new EmptyBorder(6, 8, 6, 8));
         r.setAlignmentX(LEFT_ALIGNMENT);
-        JLabel n = new JLabel(String.valueOf(count));
-        n.setFont(Theme.mono(Font.BOLD, 18));
-        n.setForeground(count > 0 ? Theme.text() : Theme.placeholder());
-        n.setPreferredSize(new Dimension(32, 24));
-        n.setHorizontalAlignment(SwingConstants.RIGHT);
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        JComponent pill = new CountPill(count);
         JLabel t = new JLabel(what);
         t.setFont(Theme.font(Font.BOLD, 12));
-        t.setForeground(count > 0 ? Theme.text() : Theme.muted());
-        JLabel h = new JLabel(count > 0 ? next : "Nothing waiting");
-        h.setFont(Theme.font(Font.PLAIN, 11));
-        h.setForeground(Theme.muted());
-        text.add(t);
-        text.add(h);
-        r.add(n, BorderLayout.WEST);
-        r.add(text, BorderLayout.CENTER);
-        r.setMaximumSize(new Dimension(Integer.MAX_VALUE, r.getPreferredSize().height));
-        clickable(r, () -> navigator.open(page, count > 0 ? filterPreset : null, null),
-                what + ": " + count + ". Opens the " + page + " page.");
+        t.setForeground(Theme.text());
+        JLabel action = new JLabel("Review →");
+        action.setFont(Theme.font(Font.BOLD, 11));
+        action.setForeground(Theme.brand());
+        r.add(pill, BorderLayout.WEST);
+        r.add(t, BorderLayout.CENTER);
+        r.add(action, BorderLayout.EAST);
+        r.setToolTipText(next);
+        r.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        clickable(r, () -> navigator.open(page, filterPreset, null),
+                what + ": " + count + ". " + next);
         attention.add(r);
+    }
+
+    private static JPanel hoverRow(EmptyBorder padding) {
+        JPanel p = new JPanel(new BorderLayout(10, 0)) {
+            private boolean hover;
+
+            {
+                setOpaque(false);
+                setBorder(padding);
+                addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mouseEntered(MouseEvent e) {
+                        hover = true;
+                        repaint();
+                    }
+
+                    @Override
+                    public void mouseExited(MouseEvent e) {
+                        hover = false;
+                        repaint();
+                    }
+                });
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                if (hover || isFocusOwner()) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(Theme.surfaceAlt());
+                    g2.fillRoundRect(0, 1, getWidth() - 1, getHeight() - 3, 12, 12);
+                    g2.setColor(Theme.border());
+                    g2.drawRoundRect(0, 1, getWidth() - 1, getHeight() - 3, 12, 12);
+                    g2.dispose();
+                }
+                super.paintComponent(g);
+            }
+        };
+        return p;
     }
 
     private void clickable(JComponent c, Runnable onOpen, String name) {
@@ -584,12 +605,14 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         JLabel l = new JLabel(title);
         l.setFont(Theme.font(Font.BOLD, 18));
         l.setForeground(Theme.text());
-        JLabel s = new JLabel(subtitle);
-        s.setFont(Theme.font(Font.PLAIN, 12));
-        s.setForeground(Theme.muted());
         t.add(l);
-        t.add(Box.createVerticalStrut(2));
-        t.add(s);
+        if (subtitle != null && !subtitle.isBlank()) {
+            JLabel s = new JLabel(subtitle);
+            s.setFont(Theme.font(Font.PLAIN, 12));
+            s.setForeground(Theme.muted());
+            t.add(Box.createVerticalStrut(2));
+            t.add(s);
+        }
         return t;
     }
 
@@ -630,15 +653,20 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
                     Glyphs.of("products", rank == 1 ? com.javarice.gwds.ui.theme.ThemePalette.INK : Color.WHITE, s)
                             .paintIcon(this, g2, (w - s) / 2, (h - s) / 2 + 6);
                 }
-                g2.setColor(Theme.surface());
-                g2.fillRoundRect(10, 10, 28, 28, 10, 10);
-                g2.setColor(Theme.border());
-                g2.drawRoundRect(10, 10, 27, 27, 10, 10);
-                g2.setColor(Theme.text());
-                g2.setFont(Theme.display(15));
+                Color pillBg = rank == 1 ? Theme.ACCENT : rank == 2 ? Theme.surface() : Theme.brandTint();
+                Color pillFg = rank == 1 ? com.javarice.gwds.ui.theme.ThemePalette.INK
+                        : rank == 2 ? Theme.text() : Theme.brand();
+                Color pillBd = rank == 1 ? Theme.ACCENT_HOVER
+                        : rank == 2 ? Theme.border() : Theme.brand();
+                g2.setColor(pillBg);
+                g2.fillRoundRect(10, 10, 34, 24, 9, 9);
+                g2.setColor(pillBd);
+                g2.drawRoundRect(10, 10, 33, 23, 9, 9);
+                g2.setColor(pillFg);
+                g2.setFont(Theme.mono(Font.BOLD, 12));
                 FontMetrics fm = g2.getFontMetrics();
-                String n = String.valueOf(rank);
-                g2.drawString(n, 10 + (28 - fm.stringWidth(n)) / 2, 10 + (28 - fm.getHeight()) / 2 + fm.getAscent());
+                String n = "#" + rank;
+                g2.drawString(n, 10 + (34 - fm.stringWidth(n)) / 2, 10 + (24 - fm.getHeight()) / 2 + fm.getAscent());
                 g2.dispose();
             }
         };
@@ -680,6 +708,20 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         JTable table = new FitTable(model);
         TableStyler.apply(table, model.getColumns());
         table.setRowHeight(34);
+        if (model == supplierSalesModel) {
+            javax.swing.table.TableCellRenderer statusDelegate = table.getColumnModel().getColumn(2).getCellRenderer();
+            javax.swing.table.TableCellRenderer plainDelegate = table.getColumnModel().getColumn(1).getCellRenderer();
+            table.getColumnModel().getColumn(2).setCellRenderer((tbl, value, isSelected, hasFocus, rowIdx, colIdx) -> {
+                if ("Active".equals(String.valueOf(value))) {
+                    java.awt.Component comp = plainDelegate.getTableCellRendererComponent(tbl, "Active", isSelected, hasFocus, rowIdx, colIdx);
+                    if (!isSelected) {
+                        comp.setForeground(Theme.muted());
+                    }
+                    return comp;
+                }
+                return statusDelegate.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, rowIdx, colIdx);
+            });
+        }
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
         AppButton csv = new AppButton("Export CSV", AppButton.Variant.SECONDARY).compact();
@@ -798,9 +840,6 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
 
     @Override
     public void refreshTheme() {
-        if (suppliersQuickBtn != null) {
-            suppliersQuickBtn.setIcon(Glyphs.of("suppliers", Theme.text(), 16));
-        }
         for (JScrollPane sp : tableScrolls) {
             TableStyler.styleScrollPane(sp);
         }
@@ -834,7 +873,8 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         double allTimeFees = valid.stream().mapToDouble(Order::getDeliveryFee).sum();
         salesChart.setData(perDay);
         salesValue.setText(Format.peso(allTime));
-        salesCaption.setText(Format.peso(week) + " in past 7 days (" + weekOrders + " orders)  •  Delivery fees: " + Format.peso(allTimeFees));
+        salesCaption.setText(Format.peso(week) + " across " + weekOrders + (weekOrders == 1 ? " order" : " orders")
+                + " · " + Format.peso(allTimeFees) + " delivery fees");
 
         // Open orders (all unfinished: Pending, Preparing, Direct Purchase, Out for Delivery)
         List<Order> openOrders = orders.stream().filter(o -> !o.getStatus().isFinished())
@@ -932,6 +972,7 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         long noRider = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.PENDING && !d.hasDispatch()
                 && d.getOrder().getStatus() != OrderStatus.CANCELLED).count();
         int unreadSupMsgs = services.chat.totalUnreadCount(services.administrators.currentAdministrator());
+        long openReports = services.reports.openCount();
         if (unreadSupMsgs > 0) {
             attentionRow(unreadSupMsgs, "Unread supplier messages", "Open Messages to reply to supplier", "chat", null);
         }
@@ -943,14 +984,34 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
             attentionRow(unverifiedSuppliers, "Unverified suppliers awaiting approval", "Inspect permit & verify on the Suppliers page",
                     "suppliers", "Unverified");
         }
-        attentionRow(services.reports.openCount(), "User reports awaiting resolution", "Send feedback on the Reports page",
-                "reports", ReportStatus.OPEN.toString());
-        attentionRow(notStarted, "Pending orders not started", "Waiting for supplier preparation",
-                "orders", OrderStatus.PENDING.toString());
-        attentionRow(noRider, "Deliveries without a rider", "Waiting for the supplier to assign a rider",
-                "deliveries", "Unassigned");
-        attentionRow(pend, "Membership applications", "Approve or deny on the Customers page",
-                "customers", "Pending Verification");
+        if (openReports > 0) {
+            attentionRow(openReports, "User reports awaiting resolution", "Send feedback on the Reports page",
+                    "reports", ReportStatus.OPEN.toString());
+        }
+        if (notStarted > 0) {
+            attentionRow(notStarted, "Pending orders not started", "Waiting for supplier preparation",
+                    "orders", OrderStatus.PENDING.toString());
+        }
+        if (noRider > 0) {
+            attentionRow(noRider, "Deliveries without a rider", "Waiting for the supplier to assign a rider",
+                    "deliveries", "Unassigned");
+        }
+        if (pend > 0) {
+            attentionRow(pend, "Membership applications", "Approve or deny on the Customers page",
+                    "customers", "Pending Verification");
+        }
+        if (attention.getComponentCount() == 0) {
+            JPanel clear = new JPanel(new BorderLayout(8, 0));
+            clear.setOpaque(false);
+            clear.setAlignmentX(LEFT_ALIGNMENT);
+            clear.setBorder(new EmptyBorder(12, 8, 12, 8));
+            JLabel ok = new JLabel("All operations clear — zero pending bottlenecks");
+            ok.setFont(Theme.font(Font.BOLD, 12));
+            ok.setForeground(Theme.successText());
+            clear.add(ok, BorderLayout.CENTER);
+            clear.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+            attention.add(clear);
+        }
         attention.revalidate();
         attention.repaint();
 
@@ -1027,6 +1088,8 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g2.setColor(Theme.surfaceAlt());
             g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+            g2.setColor(Theme.border());
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
             g2.setColor(Theme.muted());
             g2.setFont(getFont());
             FontMetrics fm = g2.getFontMetrics();
@@ -1035,13 +1098,13 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         }
     }
 
-    private static final class Avatar extends JComponent {
-        private final String initials;
+    private static final class CountPill extends JComponent {
+        private final String text;
 
-        Avatar(String initials) {
-            this.initials = initials;
-            setPreferredSize(new Dimension(28, 28));
-            setFont(Theme.font(Font.BOLD, 11));
+        CountPill(long count) {
+            this.text = String.valueOf(count);
+            setPreferredSize(new Dimension(32, 24));
+            setFont(Theme.mono(Font.BOLD, 12));
         }
 
         @Override
@@ -1049,12 +1112,14 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g2.setPaint(new java.awt.GradientPaint(0, 0, Theme.MIDNIGHT, 27, 27, Theme.BRAND));
-            g2.fillOval(0, 0, 27, 27);
-            g2.setColor(Theme.CHAMPAGNE);
+            g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.withAlpha(Theme.warningText(), Theme.isDark() ? 36 : 22));
+            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+            g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.withAlpha(Theme.warningText(), Theme.isDark() ? 90 : 70));
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+            g2.setColor(Theme.warningText());
             g2.setFont(getFont());
             FontMetrics fm = g2.getFontMetrics();
-            g2.drawString(initials, (27 - fm.stringWidth(initials)) / 2, (27 - fm.getHeight()) / 2 + fm.getAscent());
+            g2.drawString(text, (getWidth() - fm.stringWidth(text)) / 2, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
             g2.dispose();
         }
     }
@@ -1090,23 +1155,30 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
         private final JLabel value = new JLabel("-");
         private final JLabel caption = new JLabel(" ");
         private final String title;
+        private boolean hover;
+        private Runnable action;
 
         StatCard(String title, String glyph) {
             super(new BorderLayout(14, 0), Theme.SPACE_MD);
             this.title = title;
-            setBorder(new EmptyBorder(16, 18, 20, 16));
+            setBorder(new EmptyBorder(16, 18, 18, 16));
             JComponent badge = new JComponent() {
                 @Override
                 protected void paintComponent(Graphics g) {
                     Graphics2D g2 = (Graphics2D) g.create();
                     g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g2.setColor(Theme.brandTint());
-                    g2.fillOval(0, 0, 44, 44);
-                    Glyphs.of(glyph, Theme.brand(), 22).paintIcon(this, g2, 11, 11);
+                    java.awt.geom.RoundRectangle2D sq = new java.awt.geom.RoundRectangle2D.Float(
+                            0.5f, 0.5f, 41f, 41f, 14f, 14f);
+                    g2.setPaint(new java.awt.GradientPaint(0, 0, Theme.brandTint(),
+                            42, 42, com.javarice.gwds.ui.theme.ThemePalette.withAlpha(Theme.brand(), Theme.isDark() ? 38 : 16)));
+                    g2.fill(sq);
+                    g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.withAlpha(Theme.brand(), Theme.isDark() ? 86 : 52));
+                    g2.draw(sq);
+                    Glyphs.of(glyph, Theme.brand(), 20).paintIcon(this, g2, 11, 11);
                     g2.dispose();
                 }
             };
-            badge.setPreferredSize(new Dimension(44, 44));
+            badge.setPreferredSize(new Dimension(42, 42));
             JPanel badgeWrap = new JPanel(new BorderLayout());
             badgeWrap.setOpaque(false);
             badgeWrap.add(badge, BorderLayout.NORTH);
@@ -1115,7 +1187,7 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
             JLabel t = new JLabel(title);
             t.setFont(Theme.font(Font.PLAIN, 13));
             t.setForeground(Theme.muted());
-            value.setFont(Theme.mono(Font.BOLD, 22));
+            value.setFont(Theme.mono(Font.BOLD, 25));
             value.setForeground(Theme.text());
             caption.setFont(Theme.font(Font.PLAIN, 12));
             caption.setForeground(Theme.muted());
@@ -1124,6 +1196,62 @@ public class DashboardPanel extends JPanel implements Refreshable, Theme.Themed 
             text.add(caption, BorderLayout.SOUTH);
             add(badgeWrap, BorderLayout.WEST);
             add(text, BorderLayout.CENTER);
+        }
+
+        void onClick(Runnable r) {
+            this.action = r;
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setFocusable(true);
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hover = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hover = false;
+                    repaint();
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (action != null) {
+                        action.run();
+                    }
+                }
+            });
+            getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "open");
+            getActionMap().put("open", new javax.swing.AbstractAction() {
+                @Override
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    if (action != null) {
+                        action.run();
+                    }
+                }
+            });
+        }
+
+        @Override
+        protected Color currentBorderColor() {
+            if (hover) {
+                return com.javarice.gwds.ui.theme.ThemePalette.withAlpha(
+                        Theme.brand(), Theme.isDark() ? 140 : 120);
+            }
+            return super.currentBorderColor();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (hover) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.withAlpha(Theme.brand(), Theme.isDark() ? 16 : 8));
+                g2.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 2, Theme.ARC_CARD, Theme.ARC_CARD);
+                g2.dispose();
+            }
         }
 
         void set(String v, String c) {

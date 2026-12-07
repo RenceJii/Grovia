@@ -56,7 +56,7 @@ public class SearchField extends JTextField {
         // magnifier
         int cy = h / 2 - 1;
         Glyphs.of("search", isFocusOwner() ? Theme.focus() : Theme.muted(), 16).paintIcon(this, g2, 12, cy - 7);
-        if (getText().isEmpty() && !isFocusOwner()) {
+        if (getText().isEmpty()) {
             g2.setFont(getFont());
             g2.setColor(Theme.placeholder());
             int ty = (h - g2.getFontMetrics().getHeight()) / 2 + g2.getFontMetrics().getAscent();

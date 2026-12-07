@@ -151,10 +151,10 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable, Theme
         revenueValue.setName("supplier.financial.revenue");
         expensesValue.setName("supplier.financial.expenses");
         netIncomeValue.setName("supplier.financial.netIncome");
-        kpis.add(kpiCard("Revenue", revenueValue, revenueCaption, Theme::brand));
-        kpis.add(kpiCard("Expenses", expensesValue, expensesCaption, Theme::warningText));
-        kpis.add(kpiCard("Net Income", netIncomeValue, netIncomeCaption, Theme::successText));
-        kpis.setMaximumSize(new Dimension(Integer.MAX_VALUE, 132));
+        kpis.add(kpiCard("Revenue", "money", revenueValue, revenueCaption, Theme::brand));
+        kpis.add(kpiCard("Expenses", "restocks", expensesValue, expensesCaption, Theme::warningText));
+        kpis.add(kpiCard("Net Income", "sales", netIncomeValue, netIncomeCaption, Theme::successText));
+        kpis.setMaximumSize(new Dimension(Integer.MAX_VALUE, 128));
 
         // ---- chart + ledger
         Card chartCard = new Card(new BorderLayout(0, 10), 18);
@@ -249,9 +249,7 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable, Theme
         body.add(ledgerCard);
 
         JScrollPane pageScroll = new JScrollPane(body);
-        pageScroll.setBorder(BorderFactory.createEmptyBorder());
-        pageScroll.setOpaque(false);
-        pageScroll.getViewport().setOpaque(false);
+        Theme.stripScrollPaneChrome(pageScroll);
         pageScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         pageScroll.getVerticalScrollBar().setUnitIncrement(20);
 
@@ -330,22 +328,49 @@ public class SupplierFinancialPanel extends JPanel implements Refreshable, Theme
                 deleteExpenseBtn);
     }
 
-    private static Card kpiCard(String title, JLabel value, JLabel caption, java.util.function.Supplier<Color> accent) {
-        Card c = new Card(null, 18);
+    private static Card kpiCard(String title, String glyph, JLabel value, JLabel caption,
+                                java.util.function.Supplier<Color> accent) {
+        Card c = new Card(new BorderLayout(14, 0), Theme.SPACE_MD);
+        c.setBorder(new javax.swing.border.EmptyBorder(16, 18, 16, 18));
         c.setAccentBar(accent);
-        c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS));
+        javax.swing.JComponent badge = new javax.swing.JComponent() {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                Color ac = accent.get();
+                java.awt.geom.RoundRectangle2D sq = new java.awt.geom.RoundRectangle2D.Float(
+                        0.5f, 0.5f, 41f, 41f, 14f, 14f);
+                g2.setPaint(new java.awt.GradientPaint(0, 0,
+                        com.javarice.gwds.ui.theme.ThemePalette.withAlpha(ac, Theme.isDark() ? 42 : 24),
+                        42, 42,
+                        com.javarice.gwds.ui.theme.ThemePalette.withAlpha(ac, Theme.isDark() ? 20 : 10)));
+                g2.fill(sq);
+                g2.setColor(com.javarice.gwds.ui.theme.ThemePalette.withAlpha(ac, Theme.isDark() ? 90 : 56));
+                g2.draw(sq);
+                com.javarice.gwds.ui.components.Glyphs.of(glyph, ac, 20).paintIcon(this, g2, 11, 11);
+                g2.dispose();
+            }
+        };
+        badge.setPreferredSize(new Dimension(42, 42));
+        JPanel badgeWrap = new JPanel(new BorderLayout());
+        badgeWrap.setOpaque(false);
+        badgeWrap.add(badge, BorderLayout.NORTH);
+
+        JPanel text = new JPanel(new BorderLayout(0, 3));
+        text.setOpaque(false);
         JLabel t = new JLabel(title);
         t.setFont(Theme.font(Font.BOLD, 13));
         t.setForeground(Theme.muted());
-        value.setFont(Theme.mono(Font.BOLD, 28));
+        value.setFont(Theme.mono(Font.BOLD, 24));
         value.setForeground(accent.get());
         caption.setFont(Theme.font(Font.PLAIN, 12));
         caption.setForeground(Theme.muted());
-        c.add(t);
-        c.add(Box.createVerticalStrut(6));
-        c.add(value);
-        c.add(Box.createVerticalStrut(4));
-        c.add(caption);
+        text.add(t, BorderLayout.NORTH);
+        text.add(value, BorderLayout.CENTER);
+        text.add(caption, BorderLayout.SOUTH);
+        c.add(badgeWrap, BorderLayout.WEST);
+        c.add(text, BorderLayout.CENTER);
         return c;
     }
 

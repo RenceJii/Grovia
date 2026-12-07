@@ -77,8 +77,11 @@ public final class FulfillmentTimeline extends JComponent implements Accessible 
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         int w = getWidth();
         int n = steps.length;
-        int padX = 24;
+        String step2 = (!terminalError && w < 330 && "Out for Delivery".equals(steps[2])) ? "Dispatched" : steps[2];
         int cy = 14;
+        g2.setFont(Theme.font(Font.BOLD, 10));
+        FontMetrics fm = g2.getFontMetrics();
+        int padX = Math.max(26, Math.max(fm.stringWidth(steps[0]), fm.stringWidth(steps[n - 1])) / 2 + 6);
         int usable = Math.max(40, w - padX * 2);
 
         int[] xs = new int[n];
@@ -94,8 +97,6 @@ public final class FulfillmentTimeline extends JComponent implements Accessible 
             g2.drawLine(xs[i] + 7, cy, xs[i + 1] - 7, cy);
         }
 
-        g2.setFont(Theme.font(Font.BOLD, 10));
-        FontMetrics fm = g2.getFontMetrics();
         for (int i = 0; i < n; i++) {
             int cx = xs[i];
             boolean isDone = !terminalError && (i < activeIndex || activeIndex == n - 1);
@@ -123,7 +124,7 @@ public final class FulfillmentTimeline extends JComponent implements Accessible 
                 g2.drawPolyline(new int[]{cx - 3, cx - 1, cx + 3}, new int[]{cy, cy + 2, cy - 2}, 3);
             }
 
-            String lbl = (terminalError && isCurrent) ? errorLabel : steps[i];
+            String lbl = (terminalError && isCurrent) ? errorLabel : (i == 2 ? step2 : steps[i]);
             int lw = fm.stringWidth(lbl);
             int lx = Math.max(2, Math.min(w - lw - 2, cx - lw / 2));
             g2.setColor(isCurrent ? Theme.text() : Theme.muted());

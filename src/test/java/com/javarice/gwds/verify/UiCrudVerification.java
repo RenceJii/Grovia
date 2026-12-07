@@ -1025,6 +1025,83 @@ public final class UiCrudVerification {
             flowSc.dispose();
             return pendingOnly && inCompleted;
         }), "Supplier flow: delivered order moves directly to Order History (Completed), leaving only pending deliveries in Orders to Prepare");
+
+        // 9. Luxury Dashboard UX: top-bar controls stay 1-click accessible, zero-count attention rows hidden,
+        //    Command Palette (Ctrl+K) filters & jumps, and KPI StatCard navigates on click.
+        edt(() -> {
+            frame.showPage("dashboard");
+            return null;
+        });
+        Thread.sleep(250);
+        check(edt(() -> byName(frame.getContentPane(), "app.search", AbstractButton.class) != null
+                && byName(frame.getContentPane(), "app.sync", AbstractButton.class) != null
+                && byName(frame.getContentPane(), "app.themeToggle", AbstractButton.class) != null
+                && byName(frame.getContentPane(), "app.signout", AbstractButton.class) != null),
+                "ConsoleFrame: 1-click top-bar controls (Quick Jump, Sync, Theme, Sign out) are present");
+        check(edt(() -> {
+            Container attn = byName(frame.page("dashboard"), "admin.needsAttention", Container.class);
+            if (attn == null) {
+                return false;
+            }
+            StringBuilder labels = new StringBuilder();
+            collect(attn, labels);
+            String txt = labels.toString();
+            return !txt.contains("Nothing waiting") && !txt.contains("0 Deliveries");
+        }), "DashboardPanel: Needs attention feed suppresses zero-count filler alerts");
+        edt(() -> {
+            frame.openCommandPalette();
+            return null;
+        });
+        check(edt(() -> {
+            JDialog palDlg = null;
+            JTextField q = null;
+            for (Window owned : frame.getOwnedWindows()) {
+                if (owned instanceof JDialog jd && jd.isVisible()) {
+                    JTextField cand = byName(jd.getRootPane(), "app.palette.query", JTextField.class);
+                    if (cand != null) {
+                        palDlg = jd;
+                        q = cand;
+                        break;
+                    }
+                }
+            }
+            if (palDlg == null || q == null) {
+                return false;
+            }
+            q.setText("Orders");
+            q.postActionEvent();
+            return !palDlg.isDisplayable() && frame.page("orders").isShowing();
+        }), "ConsoleFrame: Quick Command Palette filters by keyword and navigates on Enter");
+        edt(() -> {
+            frame.showPage("dashboard");
+            return null;
+        });
+        Thread.sleep(200);
+        check(edt(() -> {
+            Component stat = findStatCard(frame.page("dashboard"), "Registered Suppliers:");
+            if (stat == null) {
+                return false;
+            }
+            stat.dispatchEvent(new java.awt.event.MouseEvent(
+                    stat, java.awt.event.MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 12, 12, 1, false));
+            return frame.page("suppliers").isShowing();
+        }), "DashboardPanel: interactive KPI StatCard click drills down to Suppliers page");
+    }
+
+    private static Component findStatCard(Container root, String accessiblePrefix) {
+        for (Component c : root.getComponents()) {
+            String acc = c.getAccessibleContext().getAccessibleName();
+            if (acc != null && acc.startsWith(accessiblePrefix)) {
+                return c;
+            }
+            if (c instanceof Container sub) {
+                Component found = findStatCard(sub, accessiblePrefix);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     /** Bundled product photos are found by product name and cropped to fill a tile. */

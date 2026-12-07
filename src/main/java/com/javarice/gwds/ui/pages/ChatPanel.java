@@ -166,9 +166,7 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         contactsList.setOpaque(false);
         contactsList.setLayout(new BoxLayout(contactsList, BoxLayout.Y_AXIS));
         JScrollPane contactsScroll = new JScrollPane(contactsList);
-        contactsScroll.setBorder(BorderFactory.createEmptyBorder());
-        contactsScroll.setOpaque(false);
-        contactsScroll.getViewport().setOpaque(false);
+        Theme.stripScrollPaneChrome(contactsScroll);
         contactsScroll.getVerticalScrollBar().setUnitIncrement(18);
         contactsScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
@@ -221,7 +219,10 @@ public class ChatPanel extends JPanel implements Refreshable, Theme.Themed {
         thread.setLayout(new BoxLayout(thread, BoxLayout.Y_AXIS));
         thread.setBorder(new EmptyBorder(16, 20, 16, 20));
         threadScroll = new JScrollPane(thread);
-        threadScroll.setBorder(BorderFactory.createEmptyBorder());
+        Theme.stripScrollPaneChrome(threadScroll);
+        threadScroll.setOpaque(true);
+        threadScroll.setBackground(Theme.canvas());
+        threadScroll.getViewport().setOpaque(true);
         threadScroll.getViewport().setBackground(Theme.canvas());
         threadScroll.getVerticalScrollBar().setUnitIncrement(20);
         threadScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
